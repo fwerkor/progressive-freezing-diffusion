@@ -1,17 +1,24 @@
 """Paired measurement on 96 new test starts using the same replay engine."""
 
+import argparse
 import json
-import sys
 import time
+
 import torch
 import torch.nn.functional as F
-from transformers import AutoTokenizer
 from core import BASE, ROOT, corpus, init
 from graph import Replay
+from transformers import AutoTokenizer
 
 
 @torch.inference_mode()
-def main(n):
+def main(n, fast=False):
+    engine = Replay
+    if fast:
+        from fast import FastReplay
+
+        engine = FastReplay
+    destination = ROOT / ("replication-fast.json" if fast else "replication.json")
     data = corpus("test")
     torch.manual_seed(811)
     ix = torch.randperm(len(data) - 128, device="cuda")[24 : 24 + n]
@@ -26,7 +33,7 @@ def main(n):
             [("ar", 1.0)] if path in (BASE, "runs/ar-2000") else [("ratio", 0.1), ("sparse", 0.2)]
         )
         for mode, thr in modes:
-            g = Replay(model, mode, thr)
+            g = engine(model, mode, thr)
             a = g.run(prompts[:1])[0]
             g.run(prompts[1:2])
             b = g.run(prompts[:1])[0]
@@ -46,7 +53,10 @@ def main(n):
             x = torch.cat([prompts, y], 1)
             logits = ref(x[:, :-1], use_cache=False, logits_to_keep=48).logits[:, :, :49152].float()
             nll = F.cross_entropy(logits.transpose(1, 2), y, reduction="none").mean(1)
-            rep = [1 - len(set(zip(row, row[1:], row[2:], row[3:]))) / 45 for row in y.tolist()]
+            rep = [
+                1 - len(set(zip(row, row[1:], row[2:], row[3:], strict=False))) / 45
+                for row in y.tolist()
+            ]
             match = (targets == y).long().cumprod(1).sum(1)
             r = dict(
                 prefix=match.float().mean().item(),
@@ -69,11 +79,15 @@ def main(n):
             )
             print(json.dumps({k: v for k, v in r.items() if not isinstance(v, list)}))
             records.append(r)
-            (ROOT / "replication.json").write_text(json.dumps(records, indent=2))
+            destination.write_text(json.dumps(records, indent=2))
             del g
         del model
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("n", type=int)
+    parser.add_argument("--fast", action="store_true", help="Use BF16 SmolLM2 Triton kernels")
+    args = parser.parse_args()
     with torch.cuda.stream(torch.cuda.Stream()):
-        main(int(sys.argv[1]))
+        main(args.n, args.fast)

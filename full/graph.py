@@ -1,11 +1,13 @@
 """CUDA graph replay with an exact sliding cache refresh. Fixed prompt and output lengths."""
 
-import time
 import json
 import sys
-from transformers import StaticCache
-from core import *
+import time
+
+import torch
 import torch.nn.functional as F
+from core import BASE, ROOT, W, corpus, init
+from transformers import AutoTokenizer, StaticCache
 
 
 class Replay:
@@ -18,7 +20,7 @@ class Replay:
         self.n = 64
         self.size = 48
         self.limit = self.n + self.size + W * 2
-        self.cache = StaticCache(config=model.config, max_cache_len=self.limit)
+        self.cache = self.make_cache()
         self.prompt = torch.zeros((1, self.n), dtype=torch.long, device="cuda")
         self.ids = torch.full((1, self.limit), 49152, device="cuda", dtype=torch.long)
         self.ages = torch.zeros_like(self.ids)
@@ -36,6 +38,9 @@ class Replay:
         self.prefill()
         with torch.cuda.graph(self.g1):
             self.step()
+
+    def make_cache(self):
+        return StaticCache(config=self.model.config, max_cache_len=self.limit)
 
     def forward(self, x, pos, anchor):
         # No suffix token can affect a cached row before the anchor.
@@ -154,7 +159,10 @@ def main(n, control=False, extended=False):
             x = torch.cat([prompts, y], 1)
             logits = ref(x[:, :-1], use_cache=False, logits_to_keep=48).logits[:, :, :49152].float()
             nll = F.cross_entropy(logits.transpose(1, 2), y, reduction="none").mean(1)
-            rep = [1 - len(set(zip(row, row[1:], row[2:], row[3:]))) / 45 for row in y.tolist()]
+            rep = [
+                1 - len(set(zip(row, row[1:], row[2:], row[3:], strict=False))) / 45
+                for row in y.tolist()
+            ]
             r = dict(
                 model=path,
                 mode=mode,
