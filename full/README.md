@@ -67,3 +67,21 @@ Use the mask-only checkpoint (plain) for the reported high-throughput run, the s
         print(tokenizer.decode(output[0].tolist()))
 
 Use "ratio" and 0.1 for dense replay. For the original dynamic-mask implementation see decode.py. The code directory documents subsequent updates to the initial release tag.
+
+## Optimized CUDA replay
+
+Use the same SmolLM2 checkpoints and data as Pilot 03. The optimized backend requires the BF16 model on CUDA with the original shapes (batch 1, prompt 64, continuation 48, diffusion width 8). Tested with Triton 3.8.0 on an RTX 3090. From `full/` run
+
+    python test_fast.py
+    python bench_engine.py --n 96 --rounds 2
+    python replicate.py 96 --fast
+
+The first command checks exact logits after synthetic jumps and repeats a request after an intervening prompt. The second alternates the order of the two engines per prompt and reverses that order on the second round. It aborts on a difference in tokens, draft buffers, ages, frontier, edit count or number of steps. It writes `runs/engine.json`. The third runs all eight experiment settings and writes `runs/replication-fast.json`. Omit `--fast` for the original backend. In the Python example above, replace the import with `from fast import FastReplay as Replay`.
+
+The sampler, weights and fixed 16-row diffusion step are shared. Only the forward pass, cache layout and host polling change. Triton combines RoPE with KV writes and expands the three KV heads into nine at insertion time, avoiding a copy of the full history at every layer and step. The cache costs 8.44 MiB per engine at 128 positions, up from 2.81 MiB. Diffusion packs gate and up weights once, costing an additional 101.25 MiB. The backend caches rotary tables and skips the prefill vocabulary projection. The fused RMSNorm kernel follows the tested PyTorch reduction order, with a separate single-row path. Other GPUs and library versions need a fresh parity check.
+
+With R outputs left and at most W outputs per replay, the first ceil(R/W) - 1 replays cannot finish the request. The host can therefore submit ceil(R/W) replays before reading the frontier. This preserves the stop point and does not require speculative computation after completion.
+
+The paired run includes prompt prefill, generation and synchronization at the end of each request. Loading, graph capture, compilation, tokenization and validation are outside timing. Throughput divides total output tokens by total elapsed time. The two rounds use the same 96 prompt starts and do not add independent quality observations.
+
+[Full optimized replication](../results/full/replication-fast.json) covers the original eight settings in a separate run. All recorded fields except elapsed times and throughput agree with [Pilot 03](../results/full/replication.json), including per-prompt match lengths, repetition, model scores and step counts. The three paired benchmarks additionally check every generated token. The benchmark table in the repository README uses the paired run.

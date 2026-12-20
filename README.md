@@ -1,5 +1,17 @@
 # Progressive Freezing Diffusion
 
+## Optimized CUDA engine
+
+The BF16 [FastReplay backend](full/fast.py) uses Triton kernels for SmolLM2-135M. Paired measurements on one RTX 3090 used two rounds over the same 96 prompts. Each request includes 64 tokens of prefill and 48 tokens of generation. Rates aggregate elapsed time across both rounds.
+
+| Mode | Reference tokens/s | Optimized tokens/s | Engine speedup |
+|---|---:|---:|---:|
+| Causal fine-tune | 358.9 | 659.4 | 1.84× |
+| Mask-only, dense | 806.8 | 1,465.3 | 1.82× |
+| Mask-only, sparse | 428.4 | 777.4 | 1.81× |
+
+All paired requests matched exactly on generated tokens and final sampler state. With the same backend on both sides, dense and sparse diffusion reach 2.22× and 1.18× the optimized causal throughput. The quality tradeoffs below still apply. [Run instructions](full/README.md#optimized-cuda-replay) · [Paired timings](results/full/engine.json)
+
 ## Pilot 03 · Full-weight conversion
 
 We trained SmolLM2-135M with a revisable eight-token suffix. Generation uses a single denoiser and a cached prefix. The fast setting improves throughput but loses reference matches and repeats more text. On the same 96 WikiText-2 prompts, with 64 input and 48 generated tokens per prompt, batch size one on an RTX 3090, we obtained the following results.
