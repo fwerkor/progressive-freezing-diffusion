@@ -1,0 +1,69 @@
+{
+  "seed": 29,
+  "step": 6000,
+  "split": "validation",
+  "initial_error": 0.231292724609375,
+  "softmax_bad_at_2": 0.14794921875,
+  "softmax_bad_at_4": 0.3538818359375,
+  "softmax_bad_at_8": 0.6063232421875,
+  "hazard_bad_at_2": 0.11767578125,
+  "hazard_bad_at_4": 0.2894287109375,
+  "hazard_bad_at_8": 0.590606689453125,
+  "all": {
+    "repairs": 3283,
+    "damage": 8253,
+    "final_error": 0.30712890625
+  },
+  "flat": {
+    "repairs": 1276,
+    "damage": 1020,
+    "final_error": 0.227386474609375
+  },
+  "age": {
+    "repairs": 1297,
+    "damage": 1698,
+    "final_error": 0.2374114990234375
+  },
+  "roll_block": {
+    "bytes_per_call": 8,
+    "reference_byte_match": 0.18145751953125,
+    "revisions": 0,
+    "repeated_4gram": 0.5266584753990173,
+    "example": "f  he           t               t               a               "
+  },
+  "roll_flat": {
+    "bytes_per_call": 7.937984496124031,
+    "reference_byte_match": 0.1837158203125,
+    "revisions": 0.0703125,
+    "repeated_4gram": 0.5728481411933899,
+    "example": "f               a               a               a               "
+  },
+  "roll_age": {
+    "bytes_per_call": 7.984405458089668,
+    "reference_byte_match": 0.18353271484375,
+    "revisions": 0.015625,
+    "repeated_4gram": 0.5566063523292542,
+    "example": "f               a               a               a               "
+  },
+  "roll_risk": {
+    "bytes_per_call": 0.9909877215266437,
+    "reference_byte_match": 0.18878173828125,
+    "revisions": 0.01953125,
+    "repeated_4gram": 0.9601151347160339,
+    "example": "f                                                               "
+  },
+  "roll_selective": {
+    "bytes_per_call": 1.2689954302532724,
+    "reference_byte_match": 0.10540771484375,
+    "revisions": 0.1953125,
+    "repeated_4gram": 0.6881853342056274,
+    "example": "f the the the the the the the the the the the the the the the th"
+  },
+  "roll_selective_risk": {
+    "bytes_per_call": 1.2488756764997333,
+    "reference_byte_match": 0.10467529296875,
+    "revisions": 0.23046875,
+    "repeated_4gram": 0.6965460777282715,
+    "example": "f the the the the the the the the the the the the the the the th"
+  }
+}

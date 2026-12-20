@@ -24,3 +24,17 @@ The Qwen4 pilot freezes all base parameters. The first position comes from the f
     python gate.py '/path/to/Qwen4-35B-A3B-UD-Q5_K_M*.gguf' 8192 validation
 
 The gate selects among unchanged draft, second pass and prefix lookup. Lookup matches up to twelve prior tokens and the proposed first token to an earlier occurrence, requiring all three following tokens to be visible. lookup2 requires at least one matching token before the anchor. The AR reference uses the exported top ID for each gold prefix and stops scoring at the first mismatch. This supplies a greedy prefix-length comparison under shared prefill, not an AR latency measurement. The gate is fitted on training data also used to fit the draft; use a disjoint calibration set in future studies.
+
+## Replication and calibration
+Repeat the byte experiment for seeds 17, 29 and 43, setting --seed on pilot.py and passing the matching number to evaluate.py. Run both validation and test. Then run:
+
+    python calibrate.py 17 29 43
+
+This fits separate two-parameter affine maps on the validation split, using the same at-risk events for both heads. Report the mean and sample standard deviation across seeds. Do not treat overlapping prefixes as independent observations.
+
+## Nearest-prefix control
+
+    python memory.py 8192 validation
+    python memory.py 32768 validation
+
+The memory contains training features only. Retrieve the most similar training prefix whose next observed ID matches the top proposal. Without a match, repeat the proposed ID. The local comparator in this file uses the same repeat fallback; gate.py uses the learned draft as fallback. Both are offline diagnostics.
