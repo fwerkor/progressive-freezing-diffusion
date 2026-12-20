@@ -39,3 +39,31 @@ Generation uses batch size one with 64 prompt tokens. Cache replay of newly comm
 The causal arm draws the same random corruption variables to keep data sampling aligned, then computes unmasked next-token loss over all target slots. The graph harness includes prompt prefill in timing and excludes model loading and capture. It synchronizes the host once per iteration for both AR and diffusion. The 8-slot decoder recomputes the last 9 observed inputs and seven tentative slots. This refreshes the previous anchor even after a full eight-token advance. The model processes only the immutable prefix using causal attention. The final anchor and tentative positions can see each other.
 
 The ratio policy always emits position one, then requires the product of confidences for additional tokens to exceed the threshold. Holes can hold guesses at confidence 0.06 or above. An existing guess changes when the alternative logit wins by more than 0.15 times the age in passes. This product is a heuristic. The gate is evaluated across three settings. The original age policy instead uses absolute token confidence. Cache checks use FP32 to separate state correctness from BF16 kernel rounding, which can flip close decisions.
+
+## Pilot 03 replication
+
+After the previous training arms finish, run the following from this directory with no competing benchmark on the selected GPU.
+
+    python train.py --name retain --keep 1
+    python metrics.py test runs/retain-2000
+    python graph.py 24 --extended
+    python replicate.py 96
+    python audit_replication.py
+
+The retention arm keeps the reconstruction loss on correctly self-generated visible targets. The extended experiment uses the original 24 starts. Replication skips those 24 starts in the same permutation and compares eight settings. Starts are distinct, though spans may overlap. All inference timings include 64-token prefill, 48 generated tokens and one host synchronization per step. They exclude capture, loading, tokenization and scoring. The audit reads the committed results under results/full. Its paired bootstrap resamples prompt indices 5,000 times with seed 177. Intervals capture prompt variation, excluding training-seed and run-to-run hardware variation.
+
+Use the mask-only checkpoint (plain) for the reported high-throughput run, the self-draft checkpoint (pfd) for repair, or retain for the positive supervision control. All use the same decoder. Load an extracted export with the following example from full/ on a CUDA machine.
+
+    from core import init, AutoTokenizer
+    from graph import Replay
+    import torch
+    path = "runs/SmolLM2-135M-plain-2000"
+    with torch.inference_mode(), torch.cuda.stream(torch.cuda.Stream()):
+        model = init(path)
+        tokenizer = AutoTokenizer.from_pretrained(path)
+        prompt = tokenizer("A short history of the world. " * 16, return_tensors="pt").input_ids[:, :64].cuda()
+        replay = Replay(model, "sparse", 0.2)
+        output, calls, edits = replay.run(prompt)
+        print(tokenizer.decode(output[0].tolist()))
+
+Use "ratio" and 0.1 for dense replay. For the original dynamic-mask implementation see decode.py. The code directory documents subsequent updates to the initial release tag.

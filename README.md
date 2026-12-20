@@ -1,6 +1,22 @@
 # Progressive Freezing Diffusion
 
-Research in progress. A frozen prefix precedes a revisable suffix. We test whether predicting the first incorrect position can improve prefix selection at a fixed coverage. No speedup claim.
+## Pilot 03 · Full-weight conversion
+
+We trained SmolLM2-135M with a revisable eight-token suffix. Generation uses a single denoiser and a cached prefix. The fast setting improves throughput but loses reference matches and repeats more text. On the same 96 WikiText-2 prompts, with 64 input and 48 generated tokens per prompt, batch size one on an RTX 3090, we obtained the following results.
+
+| Model and policy | Tokens/s | Relative speed | Initial matching tokens | Repeated 4-grams |
+|---|---:|---:|---:|---:|
+| Causal fine-tune | 354.8 | 1.00× | 0.823 | 17.48% |
+| Mask-only, dense | 801.6 | 2.26× | 0.646 | 31.48% |
+| Mask-only, sparse | 427.1 | 1.20× | 0.771 | 19.81% |
+| Repair, sparse | 329.7 | 0.93× | 0.760 | 32.45% |
+| Retention, sparse | 344.2 | 0.97× | 0.740 | 50.74% |
+
+The matched causal baseline uses the same base, data draws and update count. These are greedy short-context measurements on one GPU. They establish no quality-preserving speedup. The two strongest settings both use the plain checkpoint. The pfd checkpoint uses self-generated errors for training. No direct comparison against an external diffusion implementation is included.
+
+[Training and inference](full/) · [All eight replication rows](results/full/replication.json) · [Private weights](https://github.com/fwerkor/progressive-freezing-diffusion/releases/tag/pilot-03) · [Paper](https://github.com/fwerkor/progressive-freezing-diffusion-paper)
+
+Run python3 full/audit_replication.py from the repository root to reproduce the summaries and prompt-resampled intervals without CUDA. Pilot 01 and Pilot 02 below are separate diagnostic experiments.
 
 ## Byte pilot
 Use PyTorch 2.14.1 with CUDA, pyarrow and the Salesforce/wikitext wikitext-2-raw-v1 Parquet files in the Hugging Face cache (snapshot b08601e04326c79dfdd32d625aee71d232d685c3).

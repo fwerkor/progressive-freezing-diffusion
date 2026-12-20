@@ -1,0 +1,6 @@
+cache 0 max logit delta 0.0 agreement 1.0
+cache 2 max logit delta 2.288818359375e-05 agreement 1.0
+cache 5 max logit delta 2.47955322265625e-05 agreement 1.0
+cache 8 max logit delta 2.09808349609375e-05 agreement 1.0
+cache 11 max logit delta 2.86102294921875e-05 agreement 1.0
+future leakage delta 0.0 right-context sensitivity 1.78485107421875
