@@ -52,3 +52,17 @@ Download byte-17.pt from the pilot-01 prerelease and install torch and pyarrow. 
     python stream.py byte-17.pt "A simple example of text to show how a rolling diffusion decoder behaves." --size 64 --survival 0.5
 
 The ablation setting --survival 0 disables the survival filter. The first pass is a proposal pass. A visible leading byte can be forced even when a revision has low confidence. Free-running generations currently repeat spaces and short words.
+
+## Larger pilot
+
+    python adapter.py '/path/to/Qwen4-35B-A3B-UD-Q5_K_M*.gguf' --rows 65536 --steps 4096
+    for n in 8192 65536; do
+      for split in validation test; do
+        python gate.py '/path/to/Qwen4-35B-A3B-UD-Q5_K_M*.gguf' "$n" "$split"
+      done
+    done
+    python memory.py 65536 validation
+    python memory.py 65536 test
+    python audit.py
+
+The audit checks reported counts and recomputes summary statistics without torch. For each adapter, the rows field counts source tokens before context filtering. Each split uses the first 4096 evaluation tokens. Scaling changes both unique training tokens and optimization steps, so their separate effects cannot be inferred.
