@@ -2,12 +2,14 @@
 
 from core import *
 from decode import decode
-import time, json, sys
+import time
+import json
+import sys
 import torch.nn.functional as F
 
 
 @torch.inference_mode()
-def run(split, n, count, paths):
+def run(split, n, count, paths, sweep=False):
     torch.manual_seed(811)
     data = corpus(split)
     ix = torch.randperm(len(data) - 128, device="cuda")[:n]
@@ -18,7 +20,16 @@ def run(split, n, count, paths):
     for path in paths:
         model = reference if path == BASE else init(path)
         modes = ["ar"] if path == BASE else ["block2", "rolling", "age", "fixed", "single"]
-        for mode in modes:
+        modes = [(mode, 0.55) for mode in modes]
+        if sweep and path != BASE:
+            modes = [
+                ("ratio", 0.10),
+                ("ratio", 0.20),
+                ("ratio", 0.35),
+                ("eager", 0.12),
+                ("age", 0.15),
+            ]
+        for mode, threshold in modes:
             decode(model, prompts[:1], 8, mode)
             out = []
             times = []
@@ -27,7 +38,7 @@ def run(split, n, count, paths):
             for p in prompts.split(1):
                 torch.cuda.synchronize()
                 start = time.perf_counter()
-                y, c, e = decode(model, p, count, mode)
+                y, c, e = decode(model, p, count, mode, threshold)
                 torch.cuda.synchronize()
                 times.append(time.perf_counter() - start)
                 assert (y < mask_id(model)).all()
@@ -49,6 +60,7 @@ def run(split, n, count, paths):
             r = dict(
                 model=path,
                 mode=mode,
+                threshold=threshold,
                 split=split,
                 n=n,
                 count=count,
@@ -67,9 +79,14 @@ def run(split, n, count, paths):
                 )
             )
             records.append(r)
-            (ROOT / f"bench-{split}.json").write_text(json.dumps(records, indent=2))
+            (ROOT / (f"sweep-{split}.json" if sweep else f"bench-{split}.json")).write_text(
+                json.dumps(records, indent=2)
+            )
         del model
 
 
 if __name__ == "__main__":
-    run(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:])
+    sweep = "--sweep" in sys.argv
+    if sweep:
+        sys.argv.remove("--sweep")
+    run(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:], sweep)

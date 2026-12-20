@@ -1,5 +1,5 @@
 from core import *
-from decode import window, ar, DynamicCache
+from decode import window, DynamicCache
 
 
 @torch.inference_mode()

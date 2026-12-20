@@ -65,7 +65,7 @@ def decode(model, prompt, count, mode, threshold=0.55, use_cache=True):
                 emitted = old
                 old = torch.full_like(old, m)
             else:
-                assert mode in ("rolling", "age", "fixed", "single")
+                assert mode in ("rolling", "age", "fixed", "single", "ratio", "eager")
                 visible = old != m
                 # Replacing an old draft requires more evidence than filling a hole.
                 min_conf = (
@@ -75,9 +75,20 @@ def decode(model, prompt, count, mode, threshold=0.55, use_cache=True):
                 if mode in ("rolling", "single"):
                     revise.zero_()
                 fill = (~visible) & ((conf >= threshold * 0.45) | (positions == 0))
+                if mode in ("ratio", "eager"):
+                    # The first token must be emitted. Do not count its
+                    # uncertainty against the extra positions a second time.
+                    previous = logits.gather(-1, old.clamp_max(m - 1).unsqueeze(-1)).squeeze(-1)
+                    margin = logits.amax(-1) - previous
+                    revise = visible & (margin > 0.15 * age.float())
+                    fill = (~visible) & ((conf >= 0.06) | (positions == 0))
                 new = torch.where(revise | fill, choice, old)
                 ready = (new == choice) & (conf >= threshold)
                 # Never commit right of a hole. Always advance the first position.
+                if mode in ("ratio", "eager"):
+                    ready[:, 0] = True
+                    if mode == "ratio":
+                        ready &= torch.where(positions == 0, 1.0, conf).cumprod(1) >= threshold
                 k = 1 if mode == "single" else max(1, int(ready.long().cumprod(1).sum()))
                 k = min(k, count - total)
                 edits += int(revise.sum())

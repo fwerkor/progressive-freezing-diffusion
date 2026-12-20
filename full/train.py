@@ -1,9 +1,11 @@
-import argparse, time, json
+import argparse
+import time
+import json
 import torch.nn.functional as F
 from core import *
 
 
-def train(steps, batch_size, seed, name, repair):
+def train(steps, batch_size, seed, name, repair, causal=False):
     torch.manual_seed(seed)
     data = corpus("train")
     model = init(train=True)
@@ -33,17 +35,24 @@ def train(steps, batch_size, seed, name, repair):
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             if step % 4 == 0:
                 cut = torch.randint(1, W, (len(y), 1), device="cuda")
-            if repair and step % 4 == 0:
+            if repair and not causal and step % 4 == 0:
                 # Earlier noisy slots are self-generated, with no access to the hidden targets.
                 with torch.no_grad():
                     draft = packed(model, x, torch.full_like(y, m), args)[:, :, :m].argmax(-1)
                 z = torch.where(slots < cut, draft, z)
-            logits = packed(model, x, z, args)
-            err = F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction="none").view_as(y)
-            weight = (z != y).float()
-            weight[:, -1] = 1
-            weight *= torch.linspace(1.5, 0.5, W, device="cuda")
-            loss = (weight * err).sum() / weight.sum()
+            if causal:
+                # Keep all RNG draws above identical between the arms.
+                logits = model(x[:, :-1], use_cache=False, logits_to_keep=T).logits
+                loss = F.cross_entropy(logits.flatten(0, 1), y.flatten())
+            else:
+                logits = packed(model, x, z, args)
+                err = F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction="none").view_as(
+                    y
+                )
+                weight = (z != y).float()
+                weight[:, -1] = 1
+                weight *= torch.linspace(1.5, 0.5, W, device="cuda")
+                loss = (weight * err).sum() / weight.sum()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
@@ -69,7 +78,8 @@ def train(steps, batch_size, seed, name, repair):
                         total_steps=steps,
                         batch=batch_size,
                         seed=seed,
-                        repair=repair,
+                        repair=repair and not causal,
+                        causal=causal,
                         source_revision=Path("base/revision").read_text(),
                         window=W,
                         loss=loss.item(),
@@ -85,5 +95,6 @@ if __name__ == "__main__":
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--no-repair", action="store_true")
+    p.add_argument("--causal", action="store_true")
     a = p.parse_args()
-    train(a.steps, a.batch, a.seed, a.name, not a.no_repair)
+    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal)

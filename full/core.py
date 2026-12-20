@@ -1,6 +1,5 @@
 """Full-weight masked diffusion conversion with shared clean context."""
 
-import os
 from pathlib import Path
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer

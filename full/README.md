@@ -26,3 +26,16 @@ The packed test checks 2,048 overlapping windows across 256 sampled rows. Greedy
 
 Generation uses batch size one with 64 prompt tokens. Cache replay of newly committed tokens is included. All methods use greedy fixed-length continuation. Each pass advances by at least one position for rolling modes. Block2 fills the two most confident holes per pass. Rolling preserves tentative guesses. Fixed revises above 0.35. Age raises the edit threshold with draft age. Single commits one token each pass. A 0.55 confidence threshold controls forward progress. Reference NLL uses a separate frozen scorer after timing. It favors the greedy reference and cannot establish task accuracy. Repetition is one minus the fraction of distinct four-grams within each completion. Timing is exploratory on shared hardware.
 
+
+## Matched causal control and CUDA graphs
+
+    python train.py --causal --name ar
+    python metrics.py test runs/ar-2000
+    python bench.py validation 6 40 base runs/pfd-2000 --sweep
+    python graph.py 24
+    python graph.py 24 --control
+    python test_graph.py
+
+The causal arm draws the same random corruption variables to keep data sampling aligned, then computes unmasked next-token loss over all target slots. The graph harness includes prompt prefill in timing and excludes model loading and capture. It synchronizes the host once per iteration for both AR and diffusion. The 8-slot decoder recomputes the last 9 observed inputs and seven tentative slots. This refreshes the previous anchor even after a full eight-token advance. The model processes only the immutable prefix using causal attention. The final anchor and tentative positions can see each other.
+
+The ratio policy always emits position one, then requires the product of confidences for additional tokens to exceed the threshold. Holes can hold guesses at confidence 0.06 or above. An existing guess changes when the alternative logit wins by more than 0.15 times the age in passes. This product is a heuristic. The gate is evaluated across three settings. The original age policy instead uses absolute token confidence. Cache checks use FP32 to separate state correctness from BF16 kernel rounding, which can flip close decisions.

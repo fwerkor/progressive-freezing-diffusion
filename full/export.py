@@ -1,8 +1,10 @@
 """Export BF16 inference weights and a manifest from the unquantized FP32 checkpoint."""
 
 from core import *
-import sys, shutil, hashlib, tarfile
-import json
+import sys
+import shutil
+import hashlib
+import tarfile
 
 path = Path(sys.argv[1])
 dest = ROOT / ("SmolLM2-135M-" + path.name)

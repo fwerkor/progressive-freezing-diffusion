@@ -1,8 +1,8 @@
 """Fixed held-out prefixes, all-mask joint prediction and self-revision."""
 
 from core import *
-from decode import ar, window
-import sys, json
+import sys
+import json
 import torch.nn.functional as F
 
 
