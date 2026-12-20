@@ -44,3 +44,11 @@ The memory contains training features only. Retrieve the most similar training p
     python draft.py 17 29 43
 
 On model-generated drafts the first pass supplies confidence that was unavailable in the random corruption test. Compare it against re-reading the draft and using the hazard head. Joint2 combines both token scores. Joint3 adds hazard. Fit maps only on validation windows. These are exploratory controls selected after observing the synthetic benchmark.
+
+## Inspect committed bytes on CPU
+
+Download byte-17.pt from the pilot-01 prerelease and install torch and pyarrow. This demo prints the pass index and each immutable chunk. It uses float32 and is intended for inspecting decisions only.
+
+    python stream.py byte-17.pt "A simple example of text to show how a rolling diffusion decoder behaves." --size 64 --survival 0.5
+
+The ablation setting --survival 0 disables the survival filter. The first pass is a proposal pass. A visible leading byte can be forced even when a revision has low confidence. Free-running generations currently repeat spaces and short words.
