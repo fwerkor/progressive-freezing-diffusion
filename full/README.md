@@ -1,0 +1,28 @@
+# Full-weight SmolLM2 conversion
+
+HuggingFaceTB/SmolLM2-135M revision 93efa2f097d58c2a74874c7e644dbc9b0cee75a2, with a new mask ID 49152. Uses unquantized FP32 trainable parameters, BF16 autocast, and an optional BF16 export. The model class provides shifted logits. Run the custom sampler in decode.py to enable bidirectional denoising. Standard generate() uses causal attention.
+
+Each training row has 96 clean positions and eight independent 8-position windows. The clean stream is causal. Each window sees the clean stream strictly before its anchor, plus its own anchor and seven noisy inputs. The eight logits predict the next eight tokens. Loss covers masks, incorrect visible tokens and the final position, whose input target is always hidden. Prefix keys are only cached up to the anchor. No separate AR pass verifies a diffusion prediction.
+
+## Run from full/
+
+Use Python 3.10, PyTorch 2.14.1 CUDA 12.6, Transformers 4.57.6, PyArrow 25.0.1, requests and huggingface-hub. GPU 0 must be visible. Run evaluation after training finishes on the selected GPU.
+
+    python fetch.py
+    python prepare.py
+    python train.py
+    python train.py --name plain --no-repair
+    python check.py runs/pfd-2000
+    python check.py runs/plain-2000
+    python metrics.py test base runs/pfd-2000 runs/plain-2000
+    python bench.py test 12 48 base runs/pfd-2000 runs/plain-2000
+    python export.py runs/pfd-2000
+
+Both runs use 2,000 AdamW updates with batch size 16, giving 2,048,000 target slots before masking. The repair model performs one extra no-grad pass every fourth update, so compute is unequal. The first run and baseline draw the same cut positions. During development, the cut draw was moved before the deterministic draft forward to support the baseline.
+
+## Diagnostics
+
+The packed test checks 2,048 overlapping windows across 256 sampled rows. Greedy prefix length counts positions before the first error. Only the unmodified base's causal score serves as the original AR reference. Its all-mask score measures zero-shot conversion with an untrained mask embedding. The second denoising pass sees its own predictions, including the value being evaluated. It can learn to copy. The offline position gate uses linear thresholds from 0.75 down to 0.25.
+
+Generation uses batch size one with 64 prompt tokens. Cache replay of newly committed tokens is included. All methods use greedy fixed-length continuation. Each pass advances by at least one position for rolling modes. Block2 fills the two most confident holes per pass. Rolling preserves tentative guesses. Fixed revises above 0.35. Age raises the edit threshold with draft age. Single commits one token each pass. A 0.55 confidence threshold controls forward progress. Reference NLL uses a separate frozen scorer after timing. It favors the greedy reference and cannot establish task accuracy. Repetition is one minus the fraction of distinct four-grams within each completion. Timing is exploratory on shared hardware.
+
