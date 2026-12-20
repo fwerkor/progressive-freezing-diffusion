@@ -1,0 +1,158 @@
+[
+  {
+    "model": "base",
+    "mode": "ar",
+    "split": "validation",
+    "n": 3,
+    "count": 24,
+    "tps": 47.073170218573765,
+    "tokens_per_call": 1,
+    "edits": 0,
+    "repeat4": 0,
+    "ref_nll": 1.3311481475830078,
+    "seconds": [
+      0.4991574361920357,
+      0.4962950777262449,
+      0.5340811815112829
+    ],
+    "calls": [
+      24,
+      24,
+      24
+    ],
+    "examples": [
+      " over the country\" . The song is a protest song that is also a protest anthem .\n\nThe song is a",
+      "29 . \n Route 29 is the only route that connects the Northeast Corridor with the rest of the U"
+    ]
+  },
+  {
+    "model": "runs/pfd-2000",
+    "mode": "block2",
+    "split": "validation",
+    "n": 3,
+    "count": 24,
+    "tps": 71.84869589943685,
+    "tokens_per_call": 2,
+    "edits": 0,
+    "repeat4": 0.15873015873015875,
+    "ref_nll": 2.638176679611206,
+    "seconds": [
+      0.3881003316491842,
+      0.30787372030317783,
+      0.3061318192631006
+    ],
+    "calls": [
+      12,
+      12,
+      12
+    ],
+    "examples": [
+      " over the city \" . The song is written by the , , , , , and , , , , , and ,",
+      "29 . the 19 the 1 199         1"
+    ]
+  },
+  {
+    "model": "runs/pfd-2000",
+    "mode": "rolling",
+    "split": "validation",
+    "n": 3,
+    "count": 24,
+    "tps": 34.35594266237743,
+    "tokens_per_call": 1,
+    "edits": 0,
+    "repeat4": 0.3174603174603175,
+    "ref_nll": 1.7151806354522705,
+    "seconds": [
+      0.6985011249780655,
+      0.6969242244958878,
+      0.7002819553017616
+    ],
+    "calls": [
+      24,
+      24,
+      24
+    ],
+    "examples": [
+      " over the \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \"",
+      "29 . \n Route  91 runs through the center of the state , passing through the city of Philadelphia ,"
+    ]
+  },
+  {
+    "model": "runs/pfd-2000",
+    "mode": "age",
+    "split": "validation",
+    "n": 3,
+    "count": 24,
+    "tps": 34.56587777179696,
+    "tokens_per_call": 1,
+    "edits": 0,
+    "repeat4": 0.3174603174603175,
+    "ref_nll": 1.7151806354522705,
+    "seconds": [
+      0.6935134064406157,
+      0.6913110930472612,
+      0.6981545723974705
+    ],
+    "calls": [
+      24,
+      24,
+      24
+    ],
+    "examples": [
+      " over the \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \"",
+      "29 . \n Route  91 runs through the center of the state , passing through the city of Philadelphia ,"
+    ]
+  },
+  {
+    "model": "runs/pfd-2000",
+    "mode": "fixed",
+    "split": "validation",
+    "n": 3,
+    "count": 24,
+    "tps": 34.62854340578664,
+    "tokens_per_call": 1,
+    "edits": 0,
+    "repeat4": 0.3174603174603175,
+    "ref_nll": 1.7151806354522705,
+    "seconds": [
+      0.6881594955921173,
+      0.6934235151857138,
+      0.6976265925914049
+    ],
+    "calls": [
+      24,
+      24,
+      24
+    ],
+    "examples": [
+      " over the \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \"",
+      "29 . \n Route  91 runs through the center of the state , passing through the city of Philadelphia ,"
+    ]
+  },
+  {
+    "model": "runs/pfd-2000",
+    "mode": "single",
+    "split": "validation",
+    "n": 3,
+    "count": 24,
+    "tps": 37.793129345074604,
+    "tokens_per_call": 1,
+    "edits": 0,
+    "repeat4": 0.3174603174603175,
+    "ref_nll": 1.7151806354522705,
+    "seconds": [
+      0.6380224395543337,
+      0.6309958640486002,
+      0.6360898800194263
+    ],
+    "calls": [
+      24,
+      24,
+      24
+    ],
+    "examples": [
+      " over the \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \" \"",
+      "29 . \n Route  91 runs through the center of the state , passing through the city of Philadelphia ,"
+    ]
+  }
+]

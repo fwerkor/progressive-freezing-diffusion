@@ -5,7 +5,7 @@ import torch.nn.functional as F
 from core import *
 
 
-def train(steps, batch_size, seed, name, repair, causal=False):
+def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0):
     torch.manual_seed(seed)
     data = corpus("train")
     model = init(train=True)
@@ -50,6 +50,9 @@ def train(steps, batch_size, seed, name, repair, causal=False):
                     y
                 )
                 weight = (z != y).float()
+                if repair and step % 4 == 0:
+                    # A correct self-prediction is evidence in favor of keeping that token.
+                    weight = torch.where((slots < cut) & (z == y), keep, weight)
                 weight[:, -1] = 1
                 weight *= torch.linspace(1.5, 0.5, W, device="cuda")
                 loss = (weight * err).sum() / weight.sum()
@@ -80,6 +83,7 @@ def train(steps, batch_size, seed, name, repair, causal=False):
                         seed=seed,
                         repair=repair and not causal,
                         causal=causal,
+                        keep=keep,
                         source_revision=Path("base/revision").read_text(),
                         window=W,
                         loss=loss.item(),
@@ -96,5 +100,6 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--no-repair", action="store_true")
     p.add_argument("--causal", action="store_true")
+    p.add_argument("--keep", type=float, default=0.0)
     a = p.parse_args()
-    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal)
+    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal, a.keep)

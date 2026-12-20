@@ -85,7 +85,8 @@ class Replay:
         visible = old != 49152
         margin = logits.amax(-1) - logits.gather(-1, old.clamp_max(49151).unsqueeze(-1)).squeeze(-1)
         revise = visible & (margin > 0.15 * age.float())
-        fill = (~visible) & ((conf >= 0.06) | (self.offset == 0))
+        floor = 0.06 if self.mode == "ratio" else self.threshold
+        fill = (~visible) & ((conf >= floor) | (self.offset == 0))
         new = torch.where(revise | fill, choice, old)
         self.edits.add_(revise.sum())
         age = torch.where(new == 49152, 0, torch.where(new == old, age + 1, 1))
@@ -109,7 +110,7 @@ class Replay:
 
 
 @torch.inference_mode()
-def main(n, control=False):
+def main(n, control=False, extended=False):
     data = corpus("test")
     torch.manual_seed(811)
     ix = torch.randperm(len(data) - 128, device="cuda")[:n]
@@ -117,13 +118,22 @@ def main(n, control=False):
     ref = init()
     records = []
     paths = (BASE, "runs/ar-2000") if control else (BASE, "runs/pfd-2000", "runs/plain-2000")
+    if extended:
+        paths = ("runs/ar-2000", "runs/plain-2000", "runs/pfd-2000", "runs/retain-2000")
     for path in paths:
         model = ref if path == BASE else init(path)
-        for mode, thr in (
+        modes = (
             [("ar", 1.0)]
             if path == BASE or control
             else [("ratio", 0.10), ("ratio", 0.20), ("ratio", 0.35)]
-        ):
+        )
+        if extended:
+            modes = (
+                [("ar", 1.0)]
+                if path == "runs/ar-2000"
+                else [("ratio", 0.20), ("sparse", 0.2), ("sparse", 0.35)]
+            )
+        for mode, thr in modes:
             g = Replay(model, mode, thr)
             a = g.run(prompts[:1])[0]
             g.run(prompts[1:2])
@@ -164,13 +174,18 @@ def main(n, control=False):
             )
             print(json.dumps({k: v for k, v in r.items() if not isinstance(v, list)}))
             records.append(r)
-            (ROOT / ("graph-ar.json" if control else "graph-test.json")).write_text(
-                json.dumps(records, indent=2)
-            )
+            (
+                ROOT
+                / (
+                    "extended-test.json"
+                    if extended
+                    else ("graph-ar.json" if control else "graph-test.json")
+                )
+            ).write_text(json.dumps(records, indent=2))
             del g
         del model
 
 
 if __name__ == "__main__":
     with torch.cuda.stream(torch.cuda.Stream()):
-        main(int(sys.argv[1]), "--control" in sys.argv)
+        main(int(sys.argv[1]), "--control" in sys.argv, "--extended" in sys.argv)
