@@ -38,3 +38,9 @@ This fits separate two-parameter affine maps on the validation split, using the 
     python memory.py 32768 validation
 
 The memory contains training features only. Retrieve the most similar training prefix whose next observed ID matches the top proposal. Without a match, repeat the proposed ID. The local comparator in this file uses the same repeat fallback; gate.py uses the learned draft as fallback. Both are offline diagnostics.
+
+## Model-draft stress test
+
+    python draft.py 17 29 43
+
+On model-generated drafts the first pass supplies confidence that was unavailable in the random corruption test. Compare it against re-reading the draft and using the hazard head. Joint2 combines both token scores. Joint3 adds hazard. Fit maps only on validation windows. These are exploratory controls selected after observing the synthetic benchmark.
