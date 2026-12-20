@@ -13,3 +13,10 @@ The synthetic diagnostic replaces 25% of bytes with bytes from a different windo
 
 ## Qwen4
 The C++ feature exporter targets llama.cpp b13269. It uses a CPU backend, resets state every 256 tokens and captures the input of the final vocabulary projection. Check the reconstructed argmax against the exported top IDs before training. No weights or source text are tracked.
+
+Run with pyarrow 25.0.1, gguf 0.19.0 and the same torch environment as above. The host needs compatible llama.cpp shared libraries and headers. Set LLAMA_SRC, LLAMA_LIB and GGUF as documented in prepare.sh. Shards must be next to one another.
+
+    bash prepare.sh
+    python adapter.py '/path/to/Qwen4-35B-A3B-UD-Q5_K_M*.gguf' --rows 8192 --steps 512
+
+The Qwen4 pilot freezes all base parameters. The first position comes from the frozen prefix readout. A two-layer head generates positions 2 through 4, optionally revising its own draft. The second pass uses the same cached prefix. Output projection is shared, dequantized and cast to bfloat16. Checkpoints contain only additional parameters. These are offline next-span diagnostics with teacher-provided prefixes. No end-to-end acceleration has been established.

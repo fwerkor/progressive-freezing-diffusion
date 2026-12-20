@@ -44,7 +44,7 @@ def run(seed=17,split='validation'):
     # Frozen prefix is never changed. Commit only leading visible, unchanged positions.
     x,y=sample(data,256, P+64)
     j=torch.arange(W,device='cuda')[None]
-    for mode in ['block','flat','age','risk']:
+    for mode in ['block','flat','age','risk','selective','selective_risk']:
         buf=torch.cat([x,torch.full((len(x),64+W),MASK,device='cuda')],1)
         pos=torch.zeros((len(x),1),dtype=torch.long,device='cuda')
         calls=torch.zeros_like(pos)
@@ -60,7 +60,20 @@ def run(seed=17,split='validation'):
             c,a=prob.max(-1)
             threshold=.5 if mode=='flat' else torch.linspace(.8,.2,W,device='cuda')
             new=torch.where((old==MASK)|(c>=threshold),a,old)
-            if mode=='block':
+            if mode.startswith('selective'):
+                # A stale suffix is re-masked whenever its left context changes.
+                visible=old!=MASK
+                take=(c>.25)|(j==0)
+                replace=(h>.5)&(c>torch.linspace(.4,.1,W,device='cuda'))
+                new=torch.where(visible,torch.where(replace,a,old),torch.where(take,a,old))
+                changed=(new!=old)&visible
+                stale=(changed.long().cumsum(1)-changed.long())>0
+                new.masked_fill_(stale,MASK)
+                ready=(new!=MASK)&((old==new)|(c>.5))
+                if mode=='selective_risk':
+                    ready &= (1-torch.where(visible,h,1-c)).cumprod(1)>.5
+                k=ready.long().cumprod(1).sum(1,keepdim=True).clamp(min=1)
+            elif mode=='block':
                 # Two-step confidence unmasking, eight positions per pass.
                 indices=c.masked_fill(old!=MASK,-1).topk(8,1).indices
                 new=old.scatter(1,indices,a.gather(1,indices))
@@ -70,7 +83,7 @@ def run(seed=17,split='validation'):
                 if mode=='risk': safe &= (1-h).cumprod(1)>=.5
                 k=safe.long().cumprod(1).sum(1,keepdim=True)
                 k=torch.maximum(k,(old[:,:1]!=MASK).long())
-            revisions+=(((new!=old)&(old!=MASK)).sum(1,keepdim=True)*live)
+            revisions+=(((new!=old)&(old!=MASK)&(new!=MASK)).sum(1,keepdim=True)*live)
             buf.scatter_(1,ix,new)
             pos=(pos+k).clamp(max=64)
         assert (pos==64).all()
