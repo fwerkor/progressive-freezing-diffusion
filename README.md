@@ -20,3 +20,7 @@ Run with pyarrow 25.0.1, gguf 0.19.0 and the same torch environment as above. Th
     python adapter.py '/path/to/Qwen4-35B-A3B-UD-Q5_K_M*.gguf' --rows 8192 --steps 512
 
 The Qwen4 pilot freezes all base parameters. The first position comes from the frozen prefix readout. A two-layer head generates positions 2 through 4, optionally revising its own draft. The second pass uses the same cached prefix. Output projection is shared, dequantized and cast to bfloat16. Checkpoints contain only additional parameters. These are offline next-span diagnostics with teacher-provided prefixes. No end-to-end acceleration has been established.
+
+    python gate.py '/path/to/Qwen4-35B-A3B-UD-Q5_K_M*.gguf' 8192 validation
+
+The gate selects among unchanged draft, second pass and prefix lookup. Lookup matches up to twelve prior tokens and the proposed first token to an earlier occurrence, requiring all three following tokens to be visible. lookup2 requires at least one matching token before the anchor. The AR reference uses the exported top ID for each gold prefix and stops scoring at the first mismatch. This supplies a greedy prefix-length comparison under shared prefill, not an AR latency measurement. The gate is fitted on training data also used to fit the draft; use a disjoint calibration set in future studies.
