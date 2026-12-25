@@ -47,7 +47,7 @@ def pack_windows(tokens: torch.Tensor, corrupted: torch.Tensor, prefix: int, wid
     # Keep only the clean prefix and noisy windows. Clean target rows would
     # change the batch geometry relative to generation and are unnecessary.
     noisy = corrupted.reshape(batch, windows * width)
-    return torch.cat((tokens[:, : clean_n], noisy), dim=1)
+    return torch.cat((tokens[:, : prefix + 1], noisy), dim=1)
 
 
 def window_logits(model, tokens, corrupted, prefix: int, width: int):
