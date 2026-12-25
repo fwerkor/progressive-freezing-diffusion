@@ -18,7 +18,12 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
         mask_id = model.config.vocab_size
         model.resize_token_embeddings(mask_id + 1, mean_resizing=False)
         with torch.no_grad():
-            model.get_input_embeddings().weight[-1].zero_()
+            # A zero mask vector collapses the tentative window to a single
+            # position-independent state. Initialize the new symbol with the
+            # pretrained embedding mean and keep it trainable.
+            model.get_input_embeddings().weight[-1].copy_(
+                model.get_input_embeddings().weight[:-1].float().mean(0)
+            )
     if model.get_input_embeddings().weight.shape[0] <= mask_id:
         raise ValueError("checkpoint lacks its declared PFD mask embedding")
     model.config.mask_token_id = mask_id

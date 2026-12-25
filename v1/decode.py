@@ -92,8 +92,12 @@ class RollingDiffusion:
             self.stats.edits += int(revise.sum())
             ages[:, positions] = torch.where(new == mask_id, 0, torch.where(new == current, ages[:, positions] + 1, 1))
             ids[:, positions] = new
-            joint = torch.where(positions[None] == first, 1.0, confidence).cumprod(1)
-            valid = (positions[None] == first) | ((new == choice) & (joint >= self.joint))
+            # Commit a contiguous high-confidence prefix, not the product of
+            # all eight independent confidences. Later positions stay masked
+            # and receive another denoising pass with more clean context.
+            joint = confidence
+            valid = (new == choice) & (joint >= self.joint)
+            valid |= positions[None] == first
             advance = int(valid.long().cumprod(1).sum()) - int(self.shift)
             if advance == 0 and not self.force_first:
                 # Make progress by allowing one additional denoising pass;

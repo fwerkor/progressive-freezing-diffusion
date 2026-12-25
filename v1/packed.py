@@ -23,16 +23,21 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     pos = q
     clean_query = clean[:, None]
     clean_key = clean[None, :]
-    block = (pos - prefix) // width
-    same = block[:, None] == block[None, :]
-    # Noisy queries see only clean prefix keys and their own noisy block.
-    # Do not infer this from clean target positions: those rows do not exist.
-    before = clean_key & (pos[None, :] < prefix + block[:, None] * width)
-    allow = torch.where(
-        clean_query,
-        clean_key & (pos[None, :] <= pos[:, None]),
-        before | ((~clean_key) & same),
+    # Noisy queries see clean prefix keys and their own noisy block. Use
+    # sequence-coordinate windows exactly as the rolling decoder does.
+    window_id = torch.div(q - clean_n, width, rounding_mode="floor")
+    same = window_id[:, None] == window_id[None, :]
+    before = clean_key & (pos[None, :] < prefix + window_id[:, None] * width)
+    allow = torch.zeros((len(q), len(q)), dtype=torch.bool, device=device)
+    allow[:clean_n, :clean_n] = torch.tril(
+        torch.ones((clean_n, clean_n), dtype=torch.bool, device=device)
     )
+    # Every noisy query sees the clean prefix and its complete noisy window.
+    allow[clean_n:, :] = False
+    for window in range(windows):
+        begin = clean_n + window * width
+        end = begin + width
+        allow[begin:end, :end] = True
     bias = torch.zeros_like(allow, dtype=torch.float32).masked_fill_(~allow, float("-inf"))
     return pos[None], bias[None, None]
 
