@@ -16,7 +16,7 @@ class DiffusionStats:
 class RollingDiffusion:
     """Iterative denoising only; this class has no AR generation or verifier."""
 
-    def __init__(self, model, width=8, floor=0.2, joint=0.2, edit_margin=0.15, shift=None):
+    def __init__(self, model, width=8, floor=0.2, joint=0.2, edit_margin=0.15, shift=None, force_first=True, repeat_penalty=0.0):
         self.model = model
         self.width = width
         self.floor = floor
@@ -24,6 +24,8 @@ class RollingDiffusion:
         self.edit_margin = edit_margin
         configured_shift = getattr(model.config, "pfd_shift", False)
         self.shift = bool(configured_shift if shift is None else shift)
+        self.force_first = force_first
+        self.repeat_penalty = repeat_penalty
         self.stats = DiffusionStats()
 
     def attention_bias(self, length, committed, device):
@@ -64,17 +66,27 @@ class RollingDiffusion:
                 position_ids=torch.arange(ids.shape[1], device=ids.device)[None],
                 use_cache=False,
             ).logits[:, -len(positions) :].float()
+            if self.repeat_penalty > 0:
+                # Pure-diffusion anti-degeneration: discourage tokens already
+                # overrepresented in the tentative/frozen local context.
+                recent = ids[:, max(0, committed - 32) : committed]
+                for token in recent.unique():
+                    count = (recent == token).sum()
+                    if count >= 2:
+                        logits[..., token] -= self.repeat_penalty * count.float().log()
             confidence, choice = logits.softmax(-1).max(-1)
             visible = current != mask_id
             old_logit = logits.gather(-1, current.clamp_max(mask_id - 1).unsqueeze(-1)).squeeze(-1)
             margin = logits.amax(-1) - old_logit
+            # Frozen positions are never revised. Only tentative visible
+            # tokens may be revised; mask positions remain eligible for fill.
             revise = visible & (margin > self.edit_margin * ages[:, positions].float())
             offset = torch.arange(len(positions), device=ids.device)[None]
             first = committed
             # Shifted models keep one immutable anchor; no-shift queries start
             # at the first uncommitted target, exactly as in packed training.
             revise &= positions[None] >= first + int(self.shift)
-            fill = (~visible) & ((confidence >= self.floor) | (positions[None] == first))
+            fill = (~visible) & ((confidence >= self.floor) | (self.force_first & (positions[None] == first)))
             update = (revise | fill) & (positions[None] >= first)
             new = torch.where(update, choice, current)
             self.stats.edits += int(revise.sum())
@@ -83,10 +95,15 @@ class RollingDiffusion:
             joint = torch.where(positions[None] == first, 1.0, confidence).cumprod(1)
             valid = (positions[None] == first) | ((new == choice) & (joint >= self.joint))
             advance = int(valid.long().cumprod(1).sum()) - int(self.shift)
-            committed += max(1, min(advance, ids.shape[1] - committed))
+            if advance == 0 and not self.force_first:
+                # Make progress by allowing one additional denoising pass;
+                # do not commit an uncertain token merely to advance.
+                committed = committed
+            else:
+                committed += max(1, min(advance, ids.shape[1] - committed))
             calls += 1
             self.stats.denoising_calls += 1
-            if calls > max_new_tokens * 4:
+            if calls > max_new_tokens * 16:
                 raise RuntimeError("diffusion frontier failed to advance")
         torch.cuda.synchronize()
         self.stats.seconds += time.perf_counter() - started
