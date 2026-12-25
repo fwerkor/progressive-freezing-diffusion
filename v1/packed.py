@@ -12,8 +12,8 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     noisy window. They do not see any target from that window in the clean
     stream. Outputs predict the token at the *same* input position: no shift.
     """
-    clean_n = prefix + windows * width
-    q = torch.arange(clean_n + windows * width, device=device)
+    clean_n = prefix
+    q = torch.arange(prefix + windows * width, device=device)
     clean = q < clean_n
     pos = torch.where(clean, q, prefix + (q - clean_n) % (windows * width))
     block = (pos - prefix) // width
@@ -41,11 +41,10 @@ def pack_windows(tokens: torch.Tensor, corrupted: torch.Tensor, prefix: int, wid
     batch, windows, w = corrupted.shape
     if width != w or tokens.shape[1] != prefix + windows * width + 1:
         raise ValueError("incompatible token/window dimensions")
-    clean = tokens[:, :-1]
-    # Window inputs occupy the clean target positions, but predictions read
-    # only the duplicated noisy stream. Prefix and clean targets stay intact.
+    # Keep only the clean prefix and noisy windows. Clean target rows would
+    # change the batch geometry relative to generation and are unnecessary.
     noisy = corrupted.reshape(batch, windows * width)
-    return torch.cat((clean, noisy), dim=1)
+    return torch.cat((tokens[:, :prefix], noisy), dim=1)
 
 
 def window_logits(model, tokens, corrupted, prefix: int, width: int):

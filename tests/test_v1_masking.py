@@ -25,18 +25,18 @@ def test_uniform_and_full_masks():
 
 def test_packed_layout_isolates_current_window_targets():
     pos, bias = window_layout(prefix=3, windows=2, width=2, device=torch.device("cpu"))
-    assert pos.tolist() == [[0, 1, 2, 3, 4, 5, 6, 3, 4, 5, 6]]
+    assert pos.tolist() == [[0, 1, 2, 3, 4, 3, 4, 5, 6]]
     allow = bias[0, 0] == 0
     # First noisy window sees the prompt, itself, and no clean targets.
-    assert allow[7].tolist() == [1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0]
+    assert allow[3].tolist() == [1, 1, 1, 1, 0, 1, 1, 0, 0]
     # Second noisy window sees prompt + first completed window, never itself clean.
-    assert allow[9].tolist() == [1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1]
+    assert allow[5].tolist() == [1, 1, 1, 1, 0, 0, 0, 1, 1]
     # Clean stream retains its original causal behavior.
-    assert allow[4, :7].tolist() == [1, 1, 1, 1, 1, 0, 0]
+    assert allow[2, :7].tolist() == [1, 1, 1, 0, 0, 0, 0]
 
 
 def test_pack_has_no_ar_shift():
     tokens = torch.arange(8)[None]
     corrupted = torch.tensor([[[30, 31], [40, 41]]])
     ids = pack_windows(tokens, corrupted, prefix=3, width=2)
-    assert ids.tolist() == [[0, 1, 2, 3, 4, 5, 6, 30, 31, 40, 41]]
+    assert ids.tolist() == [[0, 1, 2, 30, 31, 40, 41]]
