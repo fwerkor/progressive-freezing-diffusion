@@ -20,7 +20,7 @@ from datasets import load_dataset
 from transformers import AutoTokenizer
 
 from v1.masking import positional_mask
-from v1.model import load_base, save_checkpoint
+from v1.model import freeze_backbone_for_diffusion, load_base, save_checkpoint
 from v1.packed import pack_windows, window_layout, window_logits
 
 
@@ -68,6 +68,8 @@ def train(args):
     (run / "config.json").write_text(json.dumps(vars(args), indent=2) + "\n")
     data = prepare_data(args.base, args.revision, Path(args.data))["train"]
     model = load_base(args.base, args.revision, train=True)
+    if args.adapter_only:
+        model = freeze_backbone_for_diffusion(model)
     teacher_model = None
     if args.teacher_loss:
         from transformers import AutoModelForCausalLM
@@ -227,6 +229,7 @@ def main():
     p.add_argument("--full-window-probability", type=float, default=0.0)
     p.add_argument("--teacher-loss", type=float, default=0.0)
     p.add_argument("--teacher")
+    p.add_argument("--adapter-only", action="store_true")
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())

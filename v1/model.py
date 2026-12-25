@@ -32,6 +32,22 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
     return model
 
 
+def freeze_backbone_for_diffusion(model):
+    """Keep pretrained conditioning intact while learning a PFD adapter."""
+    for parameter in model.parameters():
+        parameter.requires_grad = False
+    for parameter in model.get_input_embeddings().parameters():
+        parameter.requires_grad = True
+    for layer in model.model.layers:
+        for name, parameter in layer.named_parameters():
+            if any(part in name for part in ("q_proj", "k_proj", "v_proj", "o_proj")):
+                parameter.requires_grad = True
+    for parameter in model.lm_head.parameters():
+        parameter.requires_grad = True
+    model.config.pfd_adapter_only = True
+    return model
+
+
 def save_checkpoint(model, base: str, destination: str, revision: str | None = None):
     model.save_pretrained(destination, safe_serialization=True)
     tokenizer = AutoTokenizer.from_pretrained(base, revision=revision)
