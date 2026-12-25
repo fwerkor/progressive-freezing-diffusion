@@ -39,8 +39,8 @@ def sample_batch(data, batch, prefix, windows, width, generator):
 def shifted_logits(model, tokens, corrupted, prefix, width, pos, bias):
     """Pilot-compatible shift control, within the same packed architecture."""
     batch, windows, w = corrupted.shape
-    shifted = corrupted.clone()
-    shifted[:, :, 1:] = corrupted[:, :, :-1]
+    anchors = tokens[:, prefix : prefix + windows * width : width]
+    shifted = torch.cat((anchors[:, :, None], corrupted[:, :, :-1]), dim=-1)
     ids = pack_windows(tokens, shifted, prefix, width)
     result = model(
         input_ids=ids,

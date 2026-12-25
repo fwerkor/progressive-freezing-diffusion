@@ -13,10 +13,11 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
     ).cuda()
     if model.config.vocab_size < model.get_input_embeddings().weight.shape[0]:
         raise ValueError("inconsistent vocabulary configuration")
-    model.resize_token_embeddings(model.config.vocab_size + 1, mean_resizing=False)
+    mask_id = model.config.vocab_size
+    model.resize_token_embeddings(mask_id + 1, mean_resizing=False)
     with torch.no_grad():
         model.get_input_embeddings().weight[-1].zero_()
-    model.config.mask_token_id = model.config.vocab_size
+    model.config.mask_token_id = mask_id
     model.config.pfd_pure_diffusion = True
     model.train(train)
     return model

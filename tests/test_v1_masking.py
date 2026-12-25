@@ -8,7 +8,8 @@ from v1.packed import pack_windows, window_layout
 
 
 def test_mask_counts_and_positions():
-    mask, t = positional_mask(512, 16, 0.25, torch.device("cpu"))
+    generator = torch.Generator().manual_seed(17)
+    mask, t = positional_mask(512, 16, 0.25, torch.device("cpu"), generator)
     counts = mask.sum(1)
     expected = (t * 16).round().long().clamp(1, 16)
     assert torch.equal(counts, expected)

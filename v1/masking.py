@@ -25,7 +25,7 @@ def positional_mask(
         if not 0 < half_life <= 1:
             raise ValueError("half_life must be in (0, 1]")
         beta = torch.log(torch.tensor(2.0, device=device)) / (half_life * width)
-        positions = torch.arange(width, device=device) / max(1, width - 1)
+        positions = torch.arange(width, device=device)
         logits = beta * (1 - t[:, None]) * positions[None]
     noise = torch.rand(
         (batch, width), device=device, generator=generator
