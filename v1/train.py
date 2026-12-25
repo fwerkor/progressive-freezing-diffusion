@@ -178,7 +178,7 @@ def train(args):
                 else:
                     selected = torch.zeros((args.batch, args.windows), dtype=torch.bool, device=targets.device)
                 if selected.any():
-                    student = logits[selected].float().log_softmax(-1)
+                    student = logits[selected][..., : teacher_logits.shape[-1]].float().log_softmax(-1)
                     target = teacher_logits[selected].float().log_softmax(-1)
                     distill = F.kl_div(student, target, log_target=True, reduction="batchmean")
                     loss = loss + args.teacher_loss * distill
