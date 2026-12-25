@@ -17,12 +17,18 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     clean = q < clean_n
     pos = torch.where(clean, q, prefix + (q - clean_n) % (windows * width))
     block = (pos - prefix) // width
-    same = block[:, None] == block[None, :]
-    before = pos[None, :] < prefix + block[:, None] * width
+    query_block = block[:, None].expand_as(q[:, None].expand(len(q), len(q)))
+    key_block = block[None, :].expand_as(q[None, :].expand(len(q), len(q)))
+    clean_query = clean[:, None]
+    clean_key = clean[None, :]
+    same = query_block == key_block
+    # A noisy query may see clean keys strictly before its anchor, plus
+    # noisy keys in its own block. It may never see clean target keys.
+    before = pos[None, :] < prefix + query_block * width
     allow = torch.where(
-        clean[:, None],
-        clean[None, :] & (pos[None, :] <= pos[:, None]),
-        (clean[None, :] & before) | (~clean[None, :] & same),
+        clean_query,
+        clean_key & (pos[None, :] <= pos[:, None]),
+        (clean_key & before) | ((~clean_key) & same),
     )
     bias = torch.zeros_like(allow, dtype=torch.float32).masked_fill_(~allow, float("-inf"))
     return pos[None], bias[None, None]
