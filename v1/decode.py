@@ -14,15 +14,31 @@ class DiffusionStats:
 
 
 class RollingDiffusion:
-    """Generate only by iterative denoising; no AR model or verifier is used."""
+    """Iterative denoising only; this class has no AR generation or verifier."""
 
-    def __init__(self, model, width=8, floor=0.2, joint=0.2, edit_margin=0.15):
+    def __init__(self, model, width=8, floor=0.2, joint=0.2, edit_margin=0.15, shift=None):
         self.model = model
         self.width = width
         self.floor = floor
         self.joint = joint
         self.edit_margin = edit_margin
+        self.shift = bool(model.config.get("pfd_shift", False) if shift is None else shift)
         self.stats = DiffusionStats()
+
+    def attention_bias(self, length, committed, device):
+        """Causal frozen context, bidirectional tentative window, no future leakage."""
+        q = torch.arange(length, device=device)
+        start = committed - int(self.shift)
+        stop = min(length, start + self.width)
+        window = (q[None] >= start) & (q[None] < stop)
+        allow = (q[None] < start) & (q[:, None] <= q[None])
+        allow |= (q[:, None] >= start) & (q[:, None] < stop) & (
+            (q[None] < start) | window
+        )
+        # No prompt position can read any tentative token.
+        allow &= ~((q[:, None] < start) & (q[None] >= start))
+        bias = torch.zeros((length, length), device=device, dtype=self.model.dtype)
+        return bias.masked_fill(~allow, -torch.inf)[None, None]
 
     @torch.inference_mode()
     def generate(self, prompt: torch.Tensor, max_new_tokens: int):
@@ -34,38 +50,41 @@ class RollingDiffusion:
         ids[:, : prompt.shape[1]] = prompt
         ages = torch.zeros_like(ids)
         committed = prompt.shape[1]
+        calls = 0
         started = time.perf_counter()
         while committed < ids.shape[1]:
-            positions = torch.arange(committed - 1, committed - 1 + width, device=ids.device)
+            start = committed - int(self.shift)
+            positions = torch.arange(start, min(start + width, ids.shape[1]), device=ids.device)
             current = ids[:, positions]
-            position_ids = positions[None]
-            keys = torch.arange(ids.shape[1], device=ids.device)
-            allow = keys[None] <= (committed - 1 + width - 1)
-            bias = torch.zeros((1, 1, width, ids.shape[1]), device=ids.device, dtype=self.model.dtype)
-            bias = bias.masked_fill(~allow[None, None], -torch.inf)
             logits = self.model(
-                input_ids=current,
-                attention_mask=bias,
-                position_ids=position_ids,
+                input_ids=ids,
+                attention_mask=self.attention_bias(ids.shape[1], committed, ids.device),
+                position_ids=torch.arange(ids.shape[1], device=ids.device)[None],
                 use_cache=False,
+                logits_to_keep=len(positions),
             ).logits.float()
             confidence, choice = logits.softmax(-1).max(-1)
             visible = current != mask_id
             old_logit = logits.gather(-1, current.clamp_max(mask_id - 1).unsqueeze(-1)).squeeze(-1)
             margin = logits.amax(-1) - old_logit
             revise = visible & (margin > self.edit_margin * ages[:, positions].float())
-            fill = (~visible) & ((confidence >= self.floor) | (torch.arange(width, device=ids.device) == 0)[None])
-            update = revise | fill
+            offset = torch.arange(len(positions), device=ids.device)[None]
+            first = committed if self.shift else committed - 1
+            # The anchor is immutable when shifted; no-shift has no anchor query.
+            revise &= positions[None] >= first + 1
+            fill = (~visible) & ((confidence >= self.floor) | (positions[None] == first))
+            update = (revise | fill) & (positions[None] >= first)
             new = torch.where(update, choice, current)
             self.stats.edits += int(revise.sum())
             ages[:, positions] = torch.where(new == mask_id, 0, torch.where(new == current, ages[:, positions] + 1, 1))
             ids[:, positions] = new
-            joint = torch.where(torch.arange(width, device=ids.device) == 0, 1.0, confidence).cumprod(1)
-            valid = (torch.arange(width, device=ids.device) == 0)[None] | ((new == choice) & (joint >= self.joint))
-            advance = int(valid.long().cumprod(1).sum())
-            committed += min(advance, ids.shape[1] - committed)
+            joint = torch.where(positions[None] == first, 1.0, confidence).cumprod(1)
+            valid = (positions[None] == first) | ((new == choice) & (joint >= self.joint))
+            advance = int(valid.long().cumprod(1).sum()) - int(self.shift)
+            committed += max(1, min(advance, ids.shape[1] - committed))
+            calls += 1
             self.stats.denoising_calls += 1
-            if self.stats.denoising_calls > max_new_tokens * 4:
+            if calls > max_new_tokens * 4:
                 raise RuntimeError("diffusion frontier failed to advance")
         torch.cuda.synchronize()
         self.stats.seconds += time.perf_counter() - started

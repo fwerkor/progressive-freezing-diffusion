@@ -65,6 +65,9 @@ def train(args):
         optimizer, args.lr, args.steps, pct_start=0.05, final_div_factor=20
     )
     mask_id = model.config.mask_token_id
+    model.config.pfd_shift = args.shift
+    model.config.pfd_half_life = args.half_life
+    model.config.pfd_clean_loss = args.clean_loss
     pos, bias = window_layout(args.prefix, args.windows, args.width, torch.device("cuda"))
     history = []
     start = time.monotonic()
