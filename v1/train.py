@@ -109,7 +109,9 @@ def train(args):
                 full = full.expand(-1, -1, args.width)
                 holes = holes.reshape_as(targets) | full
                 holes = holes.reshape(-1, args.width)
-                times = torch.where(full.reshape(-1), torch.ones_like(times), times)
+                times = torch.where(
+                    full[:, :, 0].reshape(-1), torch.ones_like(times), times
+                )
         corrupted = targets.masked_fill(holes.reshape_as(targets), mask_id)
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             if args.shift:
