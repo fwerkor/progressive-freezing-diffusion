@@ -68,6 +68,15 @@ def train(args):
     (run / "config.json").write_text(json.dumps(vars(args), indent=2) + "\n")
     data = prepare_data(args.base, args.revision, Path(args.data))["train"]
     model = load_base(args.base, args.revision, train=True)
+    teacher_model = None
+    if args.teacher_loss:
+        from transformers import AutoModelForCausalLM
+        teacher_model = AutoModelForCausalLM.from_pretrained(
+            args.teacher or args.base,
+            revision=args.revision,
+            dtype=torch.bfloat16,
+            attn_implementation="sdpa",
+        ).cuda().eval()
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01, fused=True)
     schedule = torch.optim.lr_scheduler.OneCycleLR(
         optimizer, args.lr, args.steps, pct_start=0.05, final_div_factor=20
@@ -152,6 +161,25 @@ def train(args):
                 ).logits[:, -args.windows * args.width :]
                 clean_loss = F.cross_entropy(clean.float().flatten(0, 1), targets.flatten())
             loss = diffusion_loss + args.clean_loss * clean_loss
+            if args.teacher_loss:
+                # Offline AR-teacher distillation. The teacher is never part
+                # of the student sampler or final model; it only supplies a
+                # clean next-token distribution for masked future windows.
+                with torch.no_grad():
+                    teacher_logits = teacher_model(
+                        input_ids=tokens[:, :-1], use_cache=False
+                    ).logits[:, -args.windows * args.width :]
+                # Distillation is activated only on fully masked windows;
+                # random local masks retain the ordinary reconstruction CE.
+                if 'full' in locals():
+                    selected = full[:, :, 0]
+                else:
+                    selected = torch.zeros((args.batch, args.windows), dtype=torch.bool, device=targets.device)
+                if selected.any():
+                    student = logits[selected].float().log_softmax(-1)
+                    target = teacher_logits[selected].float().log_softmax(-1)
+                    distill = F.kl_div(student, target, log_target=True, reduction="batchmean")
+                    loss = loss + args.teacher_loss * distill
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
@@ -195,6 +223,8 @@ def main():
     p.add_argument("--max-noise", type=float, default=1.0)
     p.add_argument("--visible-loss", type=float, default=0.0)
     p.add_argument("--full-window-probability", type=float, default=0.0)
+    p.add_argument("--teacher-loss", type=float, default=0.0)
+    p.add_argument("--teacher")
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
