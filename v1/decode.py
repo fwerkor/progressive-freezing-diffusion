@@ -31,13 +31,17 @@ class RollingDiffusion:
         q = torch.arange(length, device=device)
         start = committed - int(self.shift)
         stop = min(length, start + self.width)
-        window = (q[None, :] >= start) & (q[None, :] < stop)
-        allow = (q[None] < start) & (q[:, None] <= q[None])
-        allow |= (q[:, None] >= start) & (q[:, None] < stop) & (
-            (q[None] < start) | window
+        clean_key = q[None, :] < start
+        query_window = (q[:, None] >= start) & (q[:, None] < stop)
+        key_window = (q[None, :] >= start) & (q[None, :] < stop)
+        clean_query = ~query_window
+        # Match packed training: clean queries are causal; noisy queries see
+        # only the clean prefix and every noisy key in their current block.
+        allow = torch.where(
+            clean_query,
+            clean_key & (q[None, :] <= q[:, None]),
+            clean_key | (key_window & query_window),
         )
-        # No prompt position can read any tentative token.
-        allow &= ~((q[:, None] < start) & (q[None] >= start))
         bias = torch.zeros((length, length), device=device, dtype=self.model.dtype)
         return bias.masked_fill(~allow, -torch.inf)[None, None]
 
