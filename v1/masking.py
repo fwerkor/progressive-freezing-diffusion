@@ -18,6 +18,9 @@ def positional_mask(
     nonzero number of masks, including t=0, to avoid empty training examples.
     """
     t = torch.rand((batch,), device=device, generator=generator)
+    if half_life == 0:
+        # Diagnostic zero-noise arm: no token is corrupted.
+        return torch.zeros((batch, width), dtype=torch.bool, device=device), t
     count = (t * width).round().long().clamp(1, width)
     if half_life is None:
         logits = torch.zeros((batch, width), device=device)

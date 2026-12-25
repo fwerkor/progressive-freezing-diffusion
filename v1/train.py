@@ -81,10 +81,16 @@ def train(args):
     start = time.monotonic()
     for step in range(1, args.steps + 1):
         tokens = sample_batch(data, args.batch, args.prefix, args.windows, args.width, generator)
-        targets = tokens[:, args.prefix + 1 :].reshape(args.batch, args.windows, args.width)
-        holes, times = positional_mask(
-            args.batch * args.windows, args.width, args.half_life, targets.device, generator
-        )
+        # The noisy rows contain the target positions themselves. Supervise
+        # the same positions, not the AR next-token suffix shifted by one.
+        targets = tokens[:, args.prefix : -1].reshape(args.batch, args.windows, args.width)
+        if args.identity:
+            holes = torch.zeros_like(targets, dtype=torch.bool)
+            times = torch.ones((args.batch * args.windows,), device=targets.device)
+        else:
+            holes, times = positional_mask(
+                args.batch * args.windows, args.width, args.half_life, targets.device, generator
+            )
         corrupted = targets.masked_fill(holes.reshape_as(targets), mask_id)
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             if args.shift:
@@ -99,7 +105,11 @@ def train(args):
             # token that is already known to be correct.
             # Only masked positions are denoising targets. Visible clean
             # tokens are conditioning evidence and receive zero CE weight.
-            weights = holes.reshape_as(targets).float() / times.reshape(
+            weights = (
+                torch.ones_like(targets, dtype=torch.float32)
+                if args.identity
+                else holes.reshape_as(targets).float()
+            ) / times.reshape(
                 args.batch, args.windows, 1
             ).clamp_min(0.05)
             diffusion_loss = (weights * loss_tokens).sum() / weights.sum().clamp_min(1)
@@ -149,6 +159,7 @@ def main():
     p.add_argument("--shift", action="store_true")
     p.add_argument("--half-life", type=float)
     p.add_argument("--clean-loss", type=float, default=0.0)
+    p.add_argument("--identity", action="store_true")
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
