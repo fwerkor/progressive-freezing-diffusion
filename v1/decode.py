@@ -70,9 +70,10 @@ class RollingDiffusion:
             margin = logits.amax(-1) - old_logit
             revise = visible & (margin > self.edit_margin * ages[:, positions].float())
             offset = torch.arange(len(positions), device=ids.device)[None]
-            first = committed if self.shift else committed - 1
-            # The anchor is immutable when shifted; no-shift has no anchor query.
-            revise &= positions[None] >= first + 1
+            first = committed
+            # Shifted models keep one immutable anchor; no-shift queries start
+            # at the first uncommitted target, exactly as in packed training.
+            revise &= positions[None] >= first + int(self.shift)
             fill = (~visible) & ((confidence >= self.floor) | (positions[None] == first))
             update = (revise | fill) & (positions[None] >= first)
             new = torch.where(update, choice, current)
