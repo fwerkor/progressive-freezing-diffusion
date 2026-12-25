@@ -3,11 +3,19 @@
 import argparse
 import json
 import math
+import os
 import time
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
+
+# The shared research machines may contain an expired cached HF OAuth token.
+# Public model downloads must not send it implicitly; publication uses an
+# explicit, separately validated credential instead.
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+os.environ.pop("HF_TOKEN", None)
+os.environ.pop("HUGGING_FACE_HUB_TOKEN", None)
 from datasets import load_dataset
 from transformers import AutoTokenizer
 
