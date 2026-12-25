@@ -83,7 +83,9 @@ def train(args):
             loss_tokens = F.cross_entropy(
                 logits.float().flatten(0, 2), targets.flatten(), reduction="none"
             ).reshape_as(targets)
-            weights = holes.reshape_as(targets).float() / times[:, None, None].clamp_min(0.05)
+            weights = holes.reshape_as(targets).float() / times.reshape(
+                args.batch, args.windows, 1
+            ).clamp_min(0.05)
             diffusion_loss = (weights * loss_tokens).sum() / weights.sum().clamp_min(1)
             clean_loss = torch.tensor(0.0, device="cuda")
             if args.clean_loss:
