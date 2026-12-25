@@ -18,7 +18,9 @@ def test_rolling_window_visibility_matches_packed_training():
     length = prefix + width
     _, packed = window_layout(prefix, 1, width, torch.device("cpu"))
     rolling = RollingDiffusion(Model()).attention_bias(length, prefix, torch.device("cpu"))
-    assert torch.equal(packed[0, 0, -width:, :length], rolling[0, 0, -width:])
+    # Packed layout keeps clean target positions as well as appended noisy
+    # copies; compare the corresponding noisy queries and clean+noisy keys.
+    assert torch.equal(packed[0, 0, length:, :length], rolling[0, 0, -width:])
     # All four tentative positions attend to one another, not only leftward.
     assert (rolling[0, 0, -width:, -width:] == 0).all()
     # Prompt rows remain causal and cannot read tentative tokens.
