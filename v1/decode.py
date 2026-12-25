@@ -34,14 +34,11 @@ class RollingDiffusion:
         clean_key = q[None, :] < start
         query_window = (q[:, None] >= start) & (q[:, None] < stop)
         key_window = (q[None, :] >= start) & (q[None, :] < stop)
-        clean_query = ~query_window
-        # Match packed training: clean queries are causal; noisy queries see
-        # only the clean prefix and every noisy key in their current block.
-        allow = torch.where(
-            clean_query,
-            clean_key & (q[None, :] <= q[:, None]),
-            clean_key | (key_window & query_window),
-        )
+        # Match packed training exactly: clean queries are causal; a noisy
+        # query sees clean keys strictly before its anchor and its own noisy
+        # block, but no clean target from that block.
+        allow = (q[:, None] < start) & (q[None, :] <= q[:, None])
+        allow |= query_window & (clean_key | key_window)
         bias = torch.zeros((length, length), device=device, dtype=self.model.dtype)
         return bias.masked_fill(~allow, -torch.inf)[None, None]
 
