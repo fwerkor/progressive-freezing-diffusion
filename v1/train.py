@@ -168,7 +168,9 @@ def train(args):
                 with torch.no_grad():
                     teacher_logits = teacher_model(
                         input_ids=tokens[:, :-1], use_cache=False
-                    ).logits[:, -args.windows * args.width :]
+                    ).logits[:, -args.windows * args.width :].reshape(
+                        args.batch, args.windows, args.width, -1
+                    )
                 # Distillation is activated only on fully masked windows;
                 # random local masks retain the ordinary reconstruction CE.
                 if 'full' in locals():
