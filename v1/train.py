@@ -114,11 +114,22 @@ def train(args):
             # token that is already known to be correct.
             # Only masked positions are denoising targets. Visible clean
             # tokens are conditioning evidence and receive zero CE weight.
-            weights = (
-                torch.ones_like(targets, dtype=torch.float32)
-                if args.identity
-                else holes.reshape_as(targets).float()
-            ) / times.reshape(
+            if args.visible_loss:
+                # Progressive freezing requires visible tokens to remain
+                # reliable conditioning evidence. Supervise identity on
+                # visible tokens and reconstruction on masked tokens.
+                weights = torch.where(
+                    holes.reshape_as(targets),
+                    torch.ones_like(targets, dtype=torch.float32),
+                    torch.full_like(targets, args.visible_loss, dtype=torch.float32),
+                )
+            else:
+                weights = (
+                    torch.ones_like(targets, dtype=torch.float32)
+                    if args.identity
+                    else holes.reshape_as(targets).float()
+                )
+            weights = weights / times.reshape(
                 args.batch, args.windows, 1
             ).clamp_min(0.05)
             diffusion_loss = (weights * loss_tokens).sum() / weights.sum().clamp_min(1)
@@ -170,6 +181,7 @@ def main():
     p.add_argument("--clean-loss", type=float, default=0.0)
     p.add_argument("--identity", action="store_true")
     p.add_argument("--max-noise", type=float, default=1.0)
+    p.add_argument("--visible-loss", type=float, default=0.0)
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())

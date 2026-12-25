@@ -12,8 +12,11 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     noisy window. They do not see any target from that window in the clean
     stream. Outputs predict the token at the *same* input position: no shift.
     """
-    clean_n = prefix
-    q = torch.arange(prefix + windows * width, device=device)
+    # ``prefix`` is the number of clean context tokens before the anchor.
+    # Include the anchor as the final clean token; noisy targets start at
+    # prefix+1, exactly as in the original training sequence.
+    clean_n = prefix + 1
+    q = torch.arange(clean_n + windows * width, device=device)
     clean = q < clean_n
     # With only clean prefixes and noisy windows, positions are already the
     # original sequence coordinates. Do not remap noisy positions to zero.
@@ -44,7 +47,7 @@ def pack_windows(tokens: torch.Tensor, corrupted: torch.Tensor, prefix: int, wid
     # Keep only the clean prefix and noisy windows. Clean target rows would
     # change the batch geometry relative to generation and are unnecessary.
     noisy = corrupted.reshape(batch, windows * width)
-    return torch.cat((tokens[:, :prefix], noisy), dim=1)
+    return torch.cat((tokens[:, : clean_n], noisy), dim=1)
 
 
 def window_logits(model, tokens, corrupted, prefix: int, width: int):
