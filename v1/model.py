@@ -13,7 +13,7 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
     ).cuda()
     if model.config.vocab_size < model.get_input_embeddings().weight.shape[0]:
         raise ValueError("inconsistent vocabulary configuration")
-    mask_id = model.config.mask_token_id
+    mask_id = getattr(model.config, "mask_token_id", None)
     if mask_id is None:
         mask_id = model.config.vocab_size
         model.resize_token_embeddings(mask_id + 1, mean_resizing=False)
