@@ -86,6 +86,11 @@ def train(args):
             loss_tokens = F.cross_entropy(
                 logits.float().flatten(0, 2), targets.flatten(), reduction="none"
             ).reshape_as(targets)
+            # Standard masked diffusion: visible clean tokens are conditioning
+            # evidence, not corruption. Do not train the model to rewrite a
+            # token that is already known to be correct.
+            # Only masked positions are denoising targets. Visible clean
+            # tokens are conditioning evidence and receive zero CE weight.
             weights = holes.reshape_as(targets).float() / times.reshape(
                 args.batch, args.windows, 1
             ).clamp_min(0.05)

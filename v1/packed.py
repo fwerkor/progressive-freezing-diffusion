@@ -18,19 +18,17 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     # With only clean prefixes and noisy windows, positions are already the
     # original sequence coordinates. Do not remap noisy positions to zero.
     pos = q
-    block = (pos - prefix) // width
-    query_block = block[:, None].expand_as(q[:, None].expand(len(q), len(q)))
-    key_block = block[None, :].expand_as(q[None, :].expand(len(q), len(q)))
     clean_query = clean[:, None]
     clean_key = clean[None, :]
-    same = query_block == key_block
-    # A noisy query may see clean keys strictly before its anchor, plus
-    # noisy keys in its own block. It may never see clean target keys.
-    before = pos[None, :] < prefix + query_block * width
+    block = (pos - prefix) // width
+    same = block[:, None] == block[None, :]
+    # Noisy queries see only clean prefix keys and their own noisy block.
+    # Do not infer this from clean target positions: those rows do not exist.
+    before = clean_key & (pos[None, :] < prefix + block[:, None] * width)
     allow = torch.where(
         clean_query,
         clean_key & (pos[None, :] <= pos[:, None]),
-        (clean_key & before) | ((~clean_key) & same),
+        before | ((~clean_key) & same),
     )
     bias = torch.zeros_like(allow, dtype=torch.float32).masked_fill_(~allow, float("-inf"))
     return pos[None], bias[None, None]
