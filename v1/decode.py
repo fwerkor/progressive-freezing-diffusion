@@ -22,7 +22,8 @@ class RollingDiffusion:
         self.floor = floor
         self.joint = joint
         self.edit_margin = edit_margin
-        self.shift = bool(model.config.get("pfd_shift", False) if shift is None else shift)
+        configured_shift = getattr(model.config, "pfd_shift", False)
+        self.shift = bool(configured_shift if shift is None else shift)
         self.stats = DiffusionStats()
 
     def attention_bias(self, length, committed, device):
