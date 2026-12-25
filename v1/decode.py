@@ -31,10 +31,10 @@ class RollingDiffusion:
         q = torch.arange(length, device=device)
         start = committed - int(self.shift)
         stop = min(length, start + self.width)
-        window = (q[None] >= start) & (q[None] < stop)
+        window = (q[:, None] >= start) & (q[:, None] < stop)
         allow = (q[None] < start) & (q[:, None] <= q[None])
         allow |= (q[:, None] >= start) & (q[:, None] < stop) & (
-            (q[None] < start) | window
+            (q[None] < start) | ((q[:, None] == q[None]) | (q[None] < q[:, None]))
         )
         # No prompt position can read any tentative token.
         allow &= ~((q[:, None] < start) & (q[None] >= start))
@@ -62,8 +62,7 @@ class RollingDiffusion:
                 attention_mask=self.attention_bias(ids.shape[1], committed, ids.device),
                 position_ids=torch.arange(ids.shape[1], device=ids.device)[None],
                 use_cache=False,
-                logits_to_keep=len(positions),
-            ).logits.float()
+            ).logits[:, -len(positions) :].float()
             confidence, choice = logits.softmax(-1).max(-1)
             visible = current != mask_id
             old_logit = logits.gather(-1, current.clamp_max(mask_id - 1).unsqueeze(-1)).squeeze(-1)

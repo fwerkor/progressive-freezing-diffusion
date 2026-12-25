@@ -53,6 +53,8 @@ def window_logits(model, tokens, corrupted, prefix: int, width: int):
         attention_mask=bias,
         position_ids=pos,
         use_cache=False,
-        logits_to_keep=windows * width,
     )
-    return result.logits.reshape(batch, windows, width, -1)
+    # ``logits_to_keep`` is suffix slicing, not arbitrary window slicing.
+    # Select only the appended noisy rows; clean-row outputs are not denoising
+    # predictions and must not dilute this loss.
+    return result.logits[:, -windows * width :].reshape(batch, windows, width, -1)

@@ -93,8 +93,8 @@ def train(args):
             clean_loss = torch.tensor(0.0, device="cuda")
             if args.clean_loss:
                 clean = model(
-                    input_ids=tokens[:, :-1], use_cache=False, logits_to_keep=args.windows * args.width
-                ).logits
+                    input_ids=tokens[:, :-1], use_cache=False
+                ).logits[:, -args.windows * args.width :]
                 clean_loss = F.cross_entropy(clean.float().flatten(0, 1), targets.flatten())
             loss = diffusion_loss + args.clean_loss * clean_loss
         optimizer.zero_grad(set_to_none=True)
