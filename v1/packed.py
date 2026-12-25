@@ -15,7 +15,9 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     clean_n = prefix
     q = torch.arange(prefix + windows * width, device=device)
     clean = q < clean_n
-    pos = torch.where(clean, q, prefix + (q - clean_n) % (windows * width))
+    # With only clean prefixes and noisy windows, positions are already the
+    # original sequence coordinates. Do not remap noisy positions to zero.
+    pos = q
     block = (pos - prefix) // width
     query_block = block[:, None].expand_as(q[:, None].expand(len(q), len(q)))
     key_block = block[None, :].expand_as(q[None, :].expand(len(q), len(q)))
