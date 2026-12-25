@@ -100,6 +100,16 @@ def train(args):
                 holes = torch.zeros_like(holes)
                 holes.scatter_(1, order, torch.arange(args.width, device=targets.device)[None] < count[:, None])
                 times = noise
+            if args.full_window_probability > 0:
+                # Parallel generation requires whole-window denoising, not
+                # only random local repairs. A fraction of examples contain
+                # a fully masked future window with visible-token identity
+                # supervision on the other windows.
+                full = torch.rand((args.batch, args.windows, 1), device=targets.device) < args.full_window_probability
+                full = full.expand(-1, -1, args.width)
+                holes = holes.reshape_as(targets) | full
+                holes = holes.reshape(-1, args.width)
+                times = torch.where(full.reshape(-1), torch.ones_like(times), times)
         corrupted = targets.masked_fill(holes.reshape_as(targets), mask_id)
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             if args.shift:
@@ -182,6 +192,7 @@ def main():
     p.add_argument("--identity", action="store_true")
     p.add_argument("--max-noise", type=float, default=1.0)
     p.add_argument("--visible-loss", type=float, default=0.0)
+    p.add_argument("--full-window-probability", type=float, default=0.0)
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
