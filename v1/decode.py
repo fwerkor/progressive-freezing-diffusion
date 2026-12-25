@@ -31,10 +31,10 @@ class RollingDiffusion:
         q = torch.arange(length, device=device)
         start = committed - int(self.shift)
         stop = min(length, start + self.width)
-        window = (q[:, None] >= start) & (q[:, None] < stop)
+        window = (q[None, :] >= start) & (q[None, :] < stop)
         allow = (q[None] < start) & (q[:, None] <= q[None])
         allow |= (q[:, None] >= start) & (q[:, None] < stop) & (
-            (q[None] < start) | ((q[:, None] == q[None]) | (q[None] < q[:, None]))
+            (q[None] < start) | window
         )
         # No prompt position can read any tentative token.
         allow &= ~((q[:, None] < start) & (q[None] >= start))

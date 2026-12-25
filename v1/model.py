@@ -13,10 +13,14 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
     ).cuda()
     if model.config.vocab_size < model.get_input_embeddings().weight.shape[0]:
         raise ValueError("inconsistent vocabulary configuration")
-    mask_id = model.config.vocab_size
-    model.resize_token_embeddings(mask_id + 1, mean_resizing=False)
-    with torch.no_grad():
-        model.get_input_embeddings().weight[-1].zero_()
+    mask_id = model.config.mask_token_id
+    if mask_id is None:
+        mask_id = model.config.vocab_size
+        model.resize_token_embeddings(mask_id + 1, mean_resizing=False)
+        with torch.no_grad():
+            model.get_input_embeddings().weight[-1].zero_()
+    if model.get_input_embeddings().weight.shape[0] <= mask_id:
+        raise ValueError("checkpoint lacks its declared PFD mask embedding")
     model.config.mask_token_id = mask_id
     model.config.pfd_pure_diffusion = True
     model.train(train)
