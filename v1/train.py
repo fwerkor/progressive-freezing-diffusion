@@ -1,0 +1,140 @@
+"""Short-budget pure-diffusion conversion ablations; no AR inference verifier."""
+
+import argparse
+import json
+import math
+import time
+from pathlib import Path
+
+import torch
+import torch.nn.functional as F
+from datasets import load_dataset
+from transformers import AutoTokenizer
+
+from v1.masking import positional_mask
+from v1.model import load_base, save_checkpoint
+from v1.packed import pack_windows, window_layout, window_logits
+
+
+def prepare_data(base: str, revision: str | None, root: Path):
+    root.mkdir(parents=True, exist_ok=True)
+    tokenizer = AutoTokenizer.from_pretrained(base, revision=revision)
+    for split in ("train", "validation", "test"):
+        path = root / f"{split}.pt"
+        if path.exists():
+            continue
+        rows = load_dataset("Salesforce/wikitext", "wikitext-2-raw-v1", split=split)["text"]
+        text = "\n".join(rows)
+        ids = tokenizer(text, add_special_tokens=False).input_ids
+        torch.save(torch.tensor(ids, dtype=torch.int32), path)
+    return {s: torch.load(root / f"{s}.pt", weights_only=True).long().cuda() for s in ("train", "validation", "test")}
+
+
+def sample_batch(data, batch, prefix, windows, width, generator):
+    length = prefix + windows * width + 1
+    starts = torch.randint(len(data) - length, (batch,), device=data.device, generator=generator)
+    return data[starts[:, None] + torch.arange(length, device=data.device)]
+
+
+def shifted_logits(model, tokens, corrupted, prefix, width, pos, bias):
+    """Pilot-compatible shift control, within the same packed architecture."""
+    batch, windows, w = corrupted.shape
+    shifted = corrupted.clone()
+    shifted[:, :, 1:] = corrupted[:, :, :-1]
+    ids = pack_windows(tokens, shifted, prefix, width)
+    result = model(
+        input_ids=ids,
+        attention_mask=bias.to(model.dtype),
+        position_ids=pos,
+        use_cache=False,
+        logits_to_keep=windows * width,
+    )
+    return result.logits.reshape(batch, windows, w, -1)
+
+
+def train(args):
+    torch.manual_seed(args.seed)
+    generator = torch.Generator(device="cuda").manual_seed(args.seed)
+    run = Path(args.output)
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "config.json").write_text(json.dumps(vars(args), indent=2) + "\n")
+    data = prepare_data(args.base, args.revision, Path(args.data))["train"]
+    model = load_base(args.base, args.revision, train=True)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01, fused=True)
+    schedule = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, args.lr, args.steps, pct_start=0.05, final_div_factor=20
+    )
+    mask_id = model.config.mask_token_id
+    pos, bias = window_layout(args.prefix, args.windows, args.width, torch.device("cuda"))
+    history = []
+    start = time.monotonic()
+    for step in range(1, args.steps + 1):
+        tokens = sample_batch(data, args.batch, args.prefix, args.windows, args.width, generator)
+        targets = tokens[:, args.prefix + 1 :].reshape(args.batch, args.windows, args.width)
+        holes, times = positional_mask(
+            args.batch * args.windows, args.width, args.half_life, targets.device, generator
+        )
+        corrupted = targets.masked_fill(holes.reshape_as(targets), mask_id)
+        with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
+            if args.shift:
+                logits = shifted_logits(model, tokens, corrupted, args.prefix, args.width, pos, bias)
+            else:
+                logits = window_logits(model, tokens, corrupted, args.prefix, args.width)
+            loss_tokens = F.cross_entropy(
+                logits.float().flatten(0, 2), targets.flatten(), reduction="none"
+            ).reshape_as(targets)
+            weights = holes.reshape_as(targets).float() / times[:, None, None].clamp_min(0.05)
+            diffusion_loss = (weights * loss_tokens).sum() / weights.sum().clamp_min(1)
+            clean_loss = torch.tensor(0.0, device="cuda")
+            if args.clean_loss:
+                clean = model(
+                    input_ids=tokens[:, :-1], use_cache=False, logits_to_keep=args.windows * args.width
+                ).logits
+                clean_loss = F.cross_entropy(clean.float().flatten(0, 1), targets.flatten())
+            loss = diffusion_loss + args.clean_loss * clean_loss
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
+        optimizer.step()
+        schedule.step()
+        if step == 1 or step % args.log_every == 0:
+            record = {
+                "step": step,
+                "loss": loss.item(),
+                "diffusion_loss": diffusion_loss.item(),
+                "clean_loss": clean_loss.item(),
+                "grad_norm": norm.item(),
+                "seconds": time.monotonic() - start,
+                "memory_mib": torch.cuda.max_memory_allocated() / 2**20,
+            }
+            history.append(record)
+            (run / "history.json").write_text(json.dumps(history, indent=2) + "\n")
+            print(json.dumps(record), flush=True)
+        if step in (args.checkpoint_every, args.steps):
+            destination = run / f"checkpoint-{step}"
+            save_checkpoint(model, args.base, str(destination), args.revision)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--base", default="HuggingFaceTB/SmolLM2-135M")
+    p.add_argument("--revision")
+    p.add_argument("--data", default="data/wikitext2")
+    p.add_argument("--output", required=True)
+    p.add_argument("--steps", type=int, default=500)
+    p.add_argument("--batch", type=int, default=16)
+    p.add_argument("--prefix", type=int, default=32)
+    p.add_argument("--windows", type=int, default=8)
+    p.add_argument("--width", type=int, default=8)
+    p.add_argument("--lr", type=float, default=3e-5)
+    p.add_argument("--seed", type=int, default=17)
+    p.add_argument("--shift", action="store_true")
+    p.add_argument("--half-life", type=float)
+    p.add_argument("--clean-loss", type=float, default=0.0)
+    p.add_argument("--log-every", type=int, default=25)
+    p.add_argument("--checkpoint-every", type=int, default=1000000)
+    train(p.parse_args())
+
+
+if __name__ == "__main__":
+    main()
