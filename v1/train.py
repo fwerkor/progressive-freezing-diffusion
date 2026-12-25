@@ -123,6 +123,21 @@ def train(args):
                 times = torch.where(
                     full[:, :, 0].reshape(-1), torch.ones_like(times), times
                 )
+            if args.sequential_trajectory:
+                # Train a denoising trajectory: a random visible prefix of
+                # each window conditions the remaining masked suffix. This
+                # gives later positions the same kind of context they receive
+                # during progressive freezing, rather than independent guesses.
+                visible_count = torch.randint(
+                    0, args.width, (args.batch, args.windows, 1), device=targets.device
+                )
+                suffix = torch.arange(args.width, device=targets.device)[None, None] >= visible_count
+                holes = holes.reshape_as(targets) | suffix
+                holes = holes.reshape(-1, args.width)
+                times = torch.where(
+                    suffix.reshape(-1, args.width).any(-1),
+                    torch.ones_like(times), times
+                )
         corrupted = targets.masked_fill(holes.reshape_as(targets), mask_id)
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             if args.shift:
@@ -230,6 +245,7 @@ def main():
     p.add_argument("--teacher-loss", type=float, default=0.0)
     p.add_argument("--teacher")
     p.add_argument("--adapter-only", action="store_true")
+    p.add_argument("--sequential-trajectory", action="store_true")
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
