@@ -91,6 +91,15 @@ def train(args):
             holes, times = positional_mask(
                 args.batch * args.windows, args.width, args.half_life, targets.device, generator
             )
+            if args.max_noise < 1.0:
+                # Curriculum: early steps see only a bounded corruption
+                # fraction, so identity is retained while denoising is learned.
+                noise = torch.rand_like(times) * args.max_noise
+                count = (noise * args.width).round().long().clamp(1, args.width)
+                order = torch.rand_like(holes, dtype=torch.float32).argsort(dim=-1, descending=True)
+                holes = torch.zeros_like(holes)
+                holes.scatter_(1, order, torch.arange(args.width, device=targets.device)[None] < count[:, None])
+                times = noise
         corrupted = targets.masked_fill(holes.reshape_as(targets), mask_id)
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
             if args.shift:
@@ -160,6 +169,7 @@ def main():
     p.add_argument("--half-life", type=float)
     p.add_argument("--clean-loss", type=float, default=0.0)
     p.add_argument("--identity", action="store_true")
+    p.add_argument("--max-noise", type=float, default=1.0)
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
