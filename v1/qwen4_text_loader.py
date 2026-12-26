@@ -38,5 +38,12 @@ def load_qwen4_text(path, device_map='auto', dtype=torch.bfloat16, include_mtp=F
         raise RuntimeError(f'text checkpoint mismatch: missing={missing[:20]}, unexpected={unexpected[:20]}')
     if device_map is not None:
         from accelerate import dispatch_model
+        from accelerate.utils import infer_auto_device_map, get_balanced_memory
+        if device_map == 'auto':
+            max_memory = get_balanced_memory(
+                model, no_split_module_classes=['Qwen4MoeTextDecoderLayer'])
+            device_map = infer_auto_device_map(
+                model, max_memory=max_memory,
+                no_split_module_classes=['Qwen4MoeTextDecoderLayer'])
         model = dispatch_model(model, device_map=device_map)
     return model
