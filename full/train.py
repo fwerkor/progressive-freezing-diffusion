@@ -49,7 +49,10 @@ def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0):
                 err = F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction="none").view_as(
                     y
                 )
-                weight = (z != y).float()
+                # Preserve visible correct conditioning tokens as well as
+                # reconstructing masked ones. This reduces self-inflicted
+                # corruption during progressive freezing.
+                weight = (z != y).float() + keep * (z == y).float()
                 if repair and step % 4 == 0:
                     # A correct self-prediction is evidence in favor of keeping that token.
                     weight = torch.where((slots < cut) & (z == y), keep, weight)

@@ -5,7 +5,7 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 W, P, T = 8, 32, 64
-BASE = "base"
+BASE = str(Path(__file__).resolve().parent / "base")
 ROOT = Path("runs")
 
 
@@ -30,9 +30,13 @@ def init(path=BASE, train=False):
 def corpus(split):
     path = ROOT / (split + ".ids")
     if not path.exists():
-        tok = AutoTokenizer.from_pretrained(BASE, local_files_only=True)
-        text = Path("../runs/" + split + ".txt").read_text()
-        ids = tok(text, add_special_tokens=False, verbose=False).input_ids
+        cached = Path("data/wikitext2") / (split + ".pt")
+        if cached.exists():
+            ids = torch.load(cached, weights_only=True)
+        else:
+            tok = AutoTokenizer.from_pretrained(BASE, local_files_only=True)
+            text = Path("../runs/" + split + ".txt").read_text()
+            ids = tok(text, add_special_tokens=False, verbose=False).input_ids
         assert max(ids) < 49152
         torch.tensor(ids, dtype=torch.int32).numpy().tofile(path)
     return (
@@ -79,7 +83,7 @@ def mask_id(model):
 
 def save(model, dest):
     model.save_pretrained(dest, safe_serialization=True)
-    tok = AutoTokenizer.from_pretrained(BASE)
+    tok = AutoTokenizer.from_pretrained(BASE, local_files_only=True)
     tok.add_special_tokens({"mask_token": "<|pfd_mask|>"})
     assert tok.mask_token_id == 49152
     tok.save_pretrained(dest)
