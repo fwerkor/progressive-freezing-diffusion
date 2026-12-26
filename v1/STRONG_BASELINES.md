@@ -15,6 +15,8 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - Fast-dLLM v2 1.5B produced coherent instruction-following text with `small_block_size=8`, `threshold=0.9`, `max_new_tokens=128`.
 - Five alternating Fast-dLLM runs after warmup: baseline median 0.988 s, window-unique median 0.994 s; both used 390 forward calls and produced identical tokens.
 - Window-unique on earlier small PFD checkpoints did not improve repetition and sometimes reduced throughput. On the strong Fast-dLLM control it preserved high-threshold outputs but is not a speed result.
+- On 16 paired prompts with Fast-dLLM v2 1.5B, the strict window-unique rule removed all measured block-boundary adjacent repeats (13 to 0 in the recorded run), but left forward-call count unchanged. Vectorizing the rule improved measured throughput from 90.34 to 91.21 tok/s on the same A6000, about 0.96%, with identical tokens and calls. This is an engineering micro-optimization, not the required 3x result.
+- The official Fast-dLLM generator has an additional block-boundary model-predicted seed and can stop early on EOS. PFD strict mode does not silently add that seed. Comparisons therefore report official-protocol and strict-pure-diffusion protocol separately.
 
 ## Research implication
 
