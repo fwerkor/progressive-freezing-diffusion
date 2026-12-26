@@ -27,6 +27,9 @@ def generate_pfd_fastdllm(
     official_blocks=False,
     max_blocks=None,
     use_block_cache=False,
+    prefix_commit=False,
+    commit_threshold=None,
+    return_stats=False,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -51,6 +54,7 @@ def generate_pfd_fastdllm(
         )
         past = initial.past_key_values
     calls = int(aligned.shape[1] > 0)
+    advances = []
     if native_seed and aligned.shape[1] == input_ids.shape[1]:
         seed = initial.logits[:, -1:].argmax(-1)
         output = torch.cat((output, seed), dim=1)
@@ -67,7 +71,51 @@ def generate_pfd_fastdllm(
             block[:, :prefix_length] = output[:, -prefix_length:]
         active_end = min(block_size, target_length - output.shape[1] + prefix_length)
         block_past = None
+        if prefix_commit:
+            active = block[:, prefix_length:active_end]
+            steps = 0
+            while (active == mask_id).any():
+                steps += 1
+                if steps > max_steps:
+                    raise RuntimeError("PFD prefix commit did not denoise")
+                calls += 1
+                logits = model(
+                    input_ids=block,
+                    use_cache=True,
+                    past_key_values=past,
+                    update_past_key_values=False,
+                    block_size=block_size,
+                ).logits
+                # Whole-block native shift, then restrict to new positions.
+                logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
+                logits = logits[:, prefix_length:active_end]
+                logits[..., mask_id] = -torch.inf
+                confidence, choice = logits.softmax(-1).max(-1)
+                mask = active == mask_id
+                ready = mask & (confidence >= (
+                    threshold if commit_threshold is None else commit_threshold
+                ))
+                # Do not force an arbitrary high-confidence token. Freeze only
+                # a contiguous confident prefix; if none qualifies, reveal the
+                # highest-confidence position tentatively for another pass.
+                advance = int(ready.long().cumprod(1).sum())
+                if advance == 0:
+                    selected = confidence.masked_fill(~mask, -1).argmax(-1, keepdim=True)
+                    ready.scatter_(1, selected, True)
+                    advance = 1
+                if window_unique:
+                    unique = unique_unmask(choice, confidence, mask, threshold)
+                    ready &= unique
+                    advance = max(1, int(ready.long().cumprod(1).sum()))
+                advance = min(advance, int(mask.sum()))
+                advances.append(advance)
+                active[:, :advance] = choice[:, :advance]
+            block[:, prefix_length:active_end] = active
+        else:
+            block_past = None
         for begin in range(0, active_end, small_block_size):
+            if prefix_commit:
+                break
             end = min(begin + small_block_size, active_end)
             start = max(begin, prefix_length)
             if start >= end:
@@ -177,4 +225,6 @@ def generate_pfd_fastdllm(
         matches = (generated == stop_token).nonzero()
         if len(matches):
             output = output[:, : input_ids.shape[1] + int(matches[0]) + 1]
+    if return_stats:
+        return output, dict(calls=calls, advances=advances)
     return output, calls

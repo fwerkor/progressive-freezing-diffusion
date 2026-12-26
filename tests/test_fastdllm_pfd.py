@@ -52,3 +52,19 @@ def test_boundary_guard_defers_second_slot_and_does_not_seed_block():
     assert calls == 3
     assert model.calls[1][0].tolist() == [[7, 7, 7, 7]]
     assert model.calls[2][0].tolist() == [[2, 7, 7, 7]]
+
+
+def test_prefix_commit_advances_multiple_confident_tokens():
+    class ConfidentModel(TracedModel):
+        def __call__(self, **kwargs):
+            result = super().__call__(**kwargs)
+            result.logits[..., 2] = 20
+            return result
+    model = ConfidentModel()
+    prompt = torch.ones((1, 2), dtype=torch.long)
+    out, stats = generate_pfd_fastdllm(
+        model, prompt, max_new_tokens=4, block_size=4, small_block_size=4,
+        mask_id=7, prefix_commit=True, return_stats=True)
+    assert out[0, 2:].tolist() == [2, 2, 2, 2]
+    assert stats['calls'] == 2
+    assert stats['advances'][0] == 2
