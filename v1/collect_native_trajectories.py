@@ -43,7 +43,7 @@ def main():
                     shifted = torch.cat((out.logits[:, :1], out.logits[:, :-1]), dim=1)
                     confidence, choice = shifted.softmax(-1).max(-1)
                     valid = mask[None]
-                    accuracy = (choice[valid] == clean[valid]).float().mean()
+                    accuracy = (choice[valid] == clean[None][valid]).float().mean()
                     records.append(dict(
                         ids=packed.cpu(), targets=clean.cpu(),
                         supervised=supervised.cpu(), mask=mask.cpu(),
