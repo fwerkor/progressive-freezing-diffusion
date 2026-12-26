@@ -58,7 +58,9 @@ def generate_pfd_fastdllm(
                     update_past_key_values=False,
                 ).logits
                 logits = torch.cat([logits[:, :1], logits[:, :-1]], dim=1)
-                logits = logits[:, begin:end]
+                start = -block_size + begin
+                stop = None if end == block_size else -block_size + end
+                logits = logits[:, start:stop]
                 confidence, choice = logits.softmax(-1).max(-1)
                 mask = block[:, begin:end] == mask_id
                 confidence = confidence.masked_fill(~mask, -1)
