@@ -55,6 +55,7 @@ def generate_pfd_fastdllm(
         past = initial.past_key_values
     calls = int(aligned.shape[1] > 0)
     advances = []
+    reveals = []
     if native_seed and aligned.shape[1] == input_ids.shape[1]:
         seed = initial.logits[:, -1:].argmax(-1)
         output = torch.cat((output, seed), dim=1)
@@ -95,21 +96,20 @@ def generate_pfd_fastdllm(
                 ready = mask & (confidence >= (
                     threshold if commit_threshold is None else commit_threshold
                 ))
+                tentative = torch.zeros_like(mask)
+                best = confidence.masked_fill(~mask, -1).argmax(-1, keepdim=True)
+                tentative.scatter_(1, best, True)
+                if window_unique:
+                    ready &= unique_unmask(choice, confidence, mask, threshold)
+                    tentative &= unique_unmask(choice, confidence, mask, threshold)
+                updated = torch.where(ready | tentative, choice, active)
                 # Do not force an arbitrary high-confidence token. Freeze only
                 # a contiguous confident prefix; if none qualifies, reveal the
                 # highest-confidence position tentatively for another pass.
                 advance = int(ready.long().cumprod(1).sum())
-                if advance == 0:
-                    selected = confidence.masked_fill(~mask, -1).argmax(-1, keepdim=True)
-                    ready.scatter_(1, selected, True)
-                    advance = 1
-                if window_unique:
-                    unique = unique_unmask(choice, confidence, mask, threshold)
-                    ready &= unique
-                    advance = max(1, int(ready.long().cumprod(1).sum()))
-                advance = min(advance, int(mask.sum()))
                 advances.append(advance)
-                active[:, :advance] = choice[:, :advance]
+                reveals.append(int((ready | tentative).sum()))
+                active = updated
             block[:, prefix_length:active_end] = active
         else:
             block_past = None
@@ -226,5 +226,5 @@ def generate_pfd_fastdllm(
         if len(matches):
             output = output[:, : input_ids.shape[1] + int(matches[0]) + 1]
     if return_stats:
-        return output, dict(calls=calls, advances=advances)
+        return output, dict(calls=calls, advances=advances, reveals=reveals)
     return output, calls

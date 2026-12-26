@@ -66,5 +66,5 @@ def test_prefix_commit_advances_multiple_confident_tokens():
         model, prompt, max_new_tokens=4, block_size=4, small_block_size=4,
         mask_id=7, prefix_commit=True, return_stats=True)
     assert out[0, 2:].tolist() == [2, 2, 2, 2]
-    assert stats['calls'] == 2
+    assert stats['calls'] == 3
     assert stats['advances'][0] == 2
