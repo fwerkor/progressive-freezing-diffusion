@@ -7,21 +7,10 @@ def unique_unmask(x_1, scores, mask, threshold):
     """Keep the leftmost new occurrence of a token in one denoising window."""
     scores = torch.where(mask, scores, -torch.inf)
     selected = scores > threshold
-    highest = scores.argmax(dim=-1)
-    selected[torch.arange(x_1.shape[0], device=x_1.device), highest] = True
+    selected.scatter_(1, scores.argmax(dim=-1, keepdim=True), True)
     selected &= mask
-    # A repeated candidate is not independent evidence. Re-mask later
-    # duplicates so the next diffusion pass can predict with more context.
-    for row in range(x_1.shape[0]):
-        seen = set()
-        for column in range(x_1.shape[1]):
-            if not selected[row, column]:
-                continue
-            token = int(x_1[row, column])
-            if token in seen:
-                selected[row, column] = False
-            else:
-                seen.add(token)
-    if not selected.any():
-        selected[torch.arange(x_1.shape[0], device=x_1.device), highest] = True
-    return selected
+    positions = torch.arange(x_1.size(1), device=x_1.device)
+    earlier = positions[:, None] > positions[None, :]
+    same = x_1[:, :, None] == x_1[:, None, :]
+    duplicate = (same & earlier & selected[:, None, :]).any(dim=-1)
+    return selected & ~duplicate

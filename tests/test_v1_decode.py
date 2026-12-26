@@ -50,3 +50,12 @@ def test_fast_dllm_unique_unmask_keeps_progress_and_mask():
     mask = torch.tensor([[True, True, True, False]])
     selected = unique_unmask(tokens, scores, mask, threshold=0.5)
     assert selected.tolist() == [[True, False, True, False]]
+
+
+def test_fast_dllm_unique_unmask_respects_empty_rows_and_fallback():
+    tokens = torch.tensor([[7, 7, 8], [7, 7, 8], [7, 7, 8]])
+    scores = torch.tensor([[0.9, 0.8, 0.7], [0.9, 0.8, 0.7], [0.9, 0.8, 0.7]])
+    mask = torch.tensor([[False, False, False], [False, True, True], [True, True, True]])
+    assert unique_unmask(tokens, scores, mask, 0.85).tolist() == [
+        [False, False, False], [False, True, False], [True, False, False]
+    ]
