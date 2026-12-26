@@ -104,6 +104,17 @@ def generate_pfd_fastdllm(
                     ready[:, 1] &= ~mask[:, 0]
                     ready[:, 0] |= mask[:, 0]
                 window.copy_(torch.where(ready & mask, choice, window))
+                if stop_token is not None and stop_token in window:
+                    # The official loop stops as soon as the first EOS has no
+                    # unresolved mask to its left. Mirror that check here,
+                    # before proceeding to another sub-block.
+                    position = int((window[0] == stop_token).nonzero()[0])
+                    absolute = start + position
+                    if (block[0, prefix_length:absolute] != mask_id).all():
+                        output = torch.cat(
+                            (output, block[:, prefix_length:absolute + 1]), dim=1
+                        )
+                        return output, calls
         output = torch.cat((output, block[:, prefix_length:active_end]), dim=1)
         if stop_token is not None:
             generated = output[0, input_ids.shape[1]:]
