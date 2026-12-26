@@ -94,14 +94,16 @@ def generate_pfd_fastdllm(
                         replace_position=start,
                     ).logits
                 else:
-                    model_output = model(
+                    arguments = dict(
                         input_ids=block,
                         use_cache=True,
                         past_key_values=past,
                         update_past_key_values=False,
                         block_size=block_size,
-                        use_block_cache=use_block_cache,
                     )
+                    if use_block_cache:
+                        arguments['use_block_cache'] = True
+                    model_output = model(**arguments)
                     logits = model_output.logits
                     block_past = model_output.block_past_key_values
                 if start == 0 and end > start:

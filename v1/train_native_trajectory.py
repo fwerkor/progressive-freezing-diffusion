@@ -13,7 +13,7 @@ from v1.train_fastdllm_boundary import attach
 
 
 def native_loss(model, packed, labels):
-    out = model.model(input_ids=packed, use_cache=False)
+    out = model.model(input_ids=packed, labels=labels, use_cache=False)
     hidden = out.last_hidden_state[:, : packed.shape[1] // 2]
     logits = model.lm_head(hidden)
     # Match the native causal language-model shift. The final position is not
