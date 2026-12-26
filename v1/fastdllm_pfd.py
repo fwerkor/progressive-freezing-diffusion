@@ -17,6 +17,7 @@ def generate_pfd_fastdllm(
     mask_id=151665,
     threshold=0.9,
     max_steps=128,
+    window_unique=False,
 ):
     if max_new_tokens % block_size:
         raise ValueError("max_new_tokens must be divisible by block_size")
@@ -45,6 +46,9 @@ def generate_pfd_fastdllm(
             mask = block == mask_id
             confidence = confidence.masked_fill(~mask, -1)
             ready = confidence > threshold
+            if window_unique:
+                from v1.window_unique import unique_unmask
+                ready = unique_unmask(choice, confidence, mask, threshold)
             if not ready.any():
                 ready[torch.arange(1, device=input_ids.device), confidence.argmax(-1)] = True
             block[ready] = choice[ready]
