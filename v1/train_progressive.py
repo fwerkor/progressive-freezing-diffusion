@@ -1,0 +1,78 @@
+"""Native AR-to-PFD training with progressive-prefix masking."""
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+from transformers import AutoModelForCausalLM
+
+from v1.native_trajectory import explicit_packed
+from v1.train_native_trajectory import native_loss
+
+
+def progressive_mask(length, block, supervised, progress, device):
+    """Reveal a prefix in each response block and mask its suffix."""
+    masked = torch.zeros(length, dtype=torch.bool)
+    blocks = torch.arange(length, device=device) // block
+    # Larger revealed prefixes become more common as training progresses.
+    maximum = max(1, int(1 + progress * (block - 1)))
+    reveals = torch.randint(0, maximum + 1, (int(blocks.max()) + 1,), device=device)
+    positions = torch.arange(length, device=device) % block
+    return (positions >= reveals[blocks]) & supervised
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--model', required=True)
+    p.add_argument('--train', type=Path, required=True)
+    p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--steps', type=int, default=1000)
+    p.add_argument('--length', type=int, default=256)
+    p.add_argument('--lr', type=float, default=1e-5)
+    p.add_argument('--seed', type=int, default=1701)
+    p.add_argument('--instruction-data', action='store_true')
+    p.add_argument('--log-every', type=int, default=100)
+    args = p.parse_args()
+    torch.manual_seed(args.seed)
+    model = AutoModelForCausalLM.from_pretrained(
+        args.model, trust_remote_code=True, local_files_only=True,
+        torch_dtype=torch.bfloat16).cuda().train()
+    model.gradient_checkpointing_enable()
+    rows = None
+    if args.instruction_data:
+        rows = torch.load(args.train, weights_only=True)
+        ids = torch.arange(len(rows))
+    else:
+        ids = torch.load(args.train, weights_only=True).long()
+    starts = torch.randint(len(ids) - (1 if rows is not None else args.length) + 1,
+                           (args.steps,), generator=torch.Generator().manual_seed(args.seed))
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    block = model.model.bd_size
+    for step, start in enumerate(starts.tolist(), 1):
+        if rows is not None:
+            row = rows[start % len(rows)]
+            clean = torch.tensor(row['ids'], device='cuda')[None]
+            supervised = torch.tensor(row['supervised'], device='cuda')
+        else:
+            clean = ids[start:start + args.length][None].cuda()
+            supervised = torch.arange(args.length, device='cuda') >= block
+        mask = progressive_mask(args.length, block, supervised, step / args.steps, clean.device)
+        packed, labels = explicit_packed(clean, mask[None], supervised[None])
+        optimizer.zero_grad(set_to_none=True)
+        loss, _ = native_loss(model, packed, labels)
+        loss.backward()
+        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
+        optimizer.step()
+        if step == 1 or step % args.log_every == 0 or step == args.steps:
+            print(json.dumps(dict(step=step, loss=loss.item(), grad=norm.item(),
+                                  revealed=int((~mask & supervised).sum()),
+                                  supervised=int(supervised.sum()),
+                                  memory_gib=torch.cuda.max_memory_allocated()/2**30)), flush=True)
+    args.output.mkdir(parents=True, exist_ok=True)
+    model.save_pretrained(args.output, safe_serialization=True)
+    (args.output / 'training.json').write_text(json.dumps(vars(args), default=str, indent=2))
+
+
+if __name__ == '__main__':
+    main()
