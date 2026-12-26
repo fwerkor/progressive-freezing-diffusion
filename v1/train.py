@@ -194,6 +194,15 @@ def train(args):
                 ).logits[:, -args.windows * args.width :]
                 clean_loss = F.cross_entropy(clean.float().flatten(0, 1), targets.flatten())
             loss = diffusion_loss + args.clean_loss * clean_loss
+            if args.diversity_loss:
+                # Encourage distinct unresolved-position distributions. The
+                # penalty is applied only to masked positions and vanishes
+                # when their probabilities are genuinely different.
+                masked_probs = logits[..., :mask_id].softmax(-1)
+                mask = holes.reshape_as(targets).unsqueeze(-1).float()
+                pooled = (masked_probs * mask).sum(2) / mask.sum(2).clamp_min(1)
+                target_diversity = 1.0 - pooled.pow(2).sum(-1)
+                loss = loss - args.diversity_loss * target_diversity.mean()
             if args.teacher_loss:
                 # Offline AR-teacher distillation. The teacher is never part
                 # of the student sampler or final model; it only supplies a
@@ -265,6 +274,7 @@ def main():
     p.add_argument("--dedup-trajectory", action="store_true")
     p.add_argument("--dedup-every", type=int, default=4)
     p.add_argument("--mask-position", action="store_true")
+    p.add_argument("--diversity-loss", type=float, default=0.0)
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
