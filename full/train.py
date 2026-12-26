@@ -5,7 +5,7 @@ import torch.nn.functional as F
 from core import *
 
 
-def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0):
+def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0, full_window=0.2):
     torch.manual_seed(seed)
     data = corpus("train")
     model = init(train=True)
@@ -29,7 +29,7 @@ def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0):
         holes = torch.rand_like(y, dtype=torch.float) < u
         if step % 3 == 1:
             holes = slots >= torch.randint(W, (len(y), 1), device="cuda")
-        if step % 5 == 0:
+        if torch.rand((), device="cuda") < full_window:
             holes.fill_(True)
         z = y.masked_fill(holes, m)
         with torch.autocast("cuda", torch.bfloat16, cache_enabled=False):
@@ -104,5 +104,6 @@ if __name__ == "__main__":
     p.add_argument("--no-repair", action="store_true")
     p.add_argument("--causal", action="store_true")
     p.add_argument("--keep", type=float, default=0.0)
+    p.add_argument("--full-window", type=float, default=0.2)
     a = p.parse_args()
-    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal, a.keep)
+    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal, a.keep, a.full_window)
