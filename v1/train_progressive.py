@@ -33,6 +33,7 @@ def main():
     p.add_argument('--seed', type=int, default=1701)
     p.add_argument('--instruction-data', action='store_true')
     p.add_argument('--log-every', type=int, default=100)
+    p.add_argument('--native-mask', action='store_true')
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -57,7 +58,11 @@ def main():
         else:
             clean = ids[start:start + args.length][None].cuda()
             supervised = torch.arange(args.length, device='cuda') >= block
-        mask = progressive_mask(args.length, block, supervised, step / args.steps, clean.device)
+        if args.native_mask:
+            mask = (torch.rand((args.length // block, block), device=clean.device) < 0.5).reshape(-1)
+            mask &= supervised
+        else:
+            mask = progressive_mask(args.length, block, supervised, step / args.steps, clean.device)
         packed, labels = explicit_packed(clean, mask[None], supervised[None])
         optimizer.zero_grad(set_to_none=True)
         loss, _ = native_loss(model, packed, labels)
