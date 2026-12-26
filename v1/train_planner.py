@@ -28,8 +28,8 @@ def main():
     for parameter in backbone.parameters():
         parameter.requires_grad_(False)
     hidden = backbone.config.hidden_size
-    planner = WindowPlanner(hidden, width=backbone.model.bd_size).cuda()
-    bias = nn.Linear(hidden, backbone.config.vocab_size, bias=False).cuda()
+    planner = WindowPlanner(hidden, width=backbone.model.bd_size).cuda().to(torch.bfloat16)
+    bias = nn.Linear(hidden, backbone.config.vocab_size, bias=False).cuda().to(torch.bfloat16)
     nn.init.zeros_(bias.weight)
     optimizer = torch.optim.AdamW(list(planner.parameters()) + list(bias.parameters()), lr=args.lr)
     ids = torch.load(args.text, weights_only=True).long()
