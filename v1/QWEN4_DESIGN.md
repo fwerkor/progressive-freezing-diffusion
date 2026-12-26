@@ -28,3 +28,13 @@ state be merged into the committed cache.
 
 These invariants apply to QSA, linear attention, and PLE, not only ordinary
 full attention. A small state-machine test will precede Qwen4 weight training.
+
+## Implementation staging
+
+The first Qwen4 prototype is text-only and uses a full-sequence packed training
+path, not incremental KV-cache decoding. Full-attention layers receive an
+explicit clean/noisy block-causal mask. Linear-attention and PLE layers use a
+separate committed-state/tentative-block interface; their tentative state is
+discarded on revision and merged only at commitment. Until those two interfaces
+are implemented and tested, Qwen4 training must not be started by simply
+reusing the Qwen2.5 Fast-dLLM model class.
