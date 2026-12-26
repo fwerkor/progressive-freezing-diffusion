@@ -41,7 +41,7 @@ def ar(model, prefix, cache=None):
 
 
 @torch.inference_mode()
-def decode(model, prompt, count, mode, threshold=0.55, use_cache=True, window_unique=False):
+def decode(model, prompt, count, mode, threshold=0.55, use_cache=True, window_unique=False, reject_last=False):
     m = mask_id(model)
     cache = DynamicCache() if use_cache else None
     prefix = prompt
@@ -95,6 +95,13 @@ def decode(model, prompt, count, mode, threshold=0.55, use_cache=True, window_un
                     ).tril(-1)
                     duplicate = (same & fresh[:, None, :] & earlier[None]).any(-1)
                     new = torch.where(fresh & duplicate, m, new)
+                if reject_last and prefix.shape[1] > 0:
+                    # A newly proposed token identical to the last frozen
+                    # token would otherwise repeat across adjacent windows.
+                    # Remask only new candidates; never alter the clean prefix.
+                    new = torch.where(
+                        (revise | fill) & (new == prefix[:, -1:]), m, new
+                    )
                 ready = (new == choice) & (conf >= threshold)
                 # Never commit right of a hole. Always advance the first position.
                 if mode in ("ratio", "eager"):
