@@ -25,6 +25,7 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - A subsequent oracle-prefix trajectory collector did not produce trustworthy supervision: its shifted-target diagnostics were inconsistent and low accuracy was dominated by protocol mismatch. It is not used for training. No trajectory-distillation claim is made.
 - A separate clean-prefix natural-text pilot also failed to produce coherent multi-token commits. This eliminates chat-template mismatch as the sole explanation. At this stage, short AR-to-diffusion conversion is not a validated route to the final model; the remaining credible approach is to adapt a pretrained strong block-diffusion model with tightly controlled on-policy PFD scheduling.
 - On-policy adaptation showed that the first PFD step can advance 3–8 tokens, but subsequent draft-conditioned predictions repeat badly. A clean-commit recheck either rejected all advances or left the draft-contaminated trajectory unchanged. It is rejected: it does not solve the problem and risks becoming token-by-token verification. Multi-token commitment must be learned jointly in the native noisy-window trajectory.
+- Stable-prefix scheduling produced large numerical advances but the text remained repetitive. Prediction stability is not semantic correctness, so it is not accepted as a quality-preserving scheduler. Direct noisy-window LoRA also failed to repair the draft-conditioned trajectory. Sampler-only multi-token PFD is therefore rejected for the current pretrained model family.
 
 ## Research implication
 

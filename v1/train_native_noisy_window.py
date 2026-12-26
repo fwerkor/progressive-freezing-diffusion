@@ -19,6 +19,7 @@ def main():
     p.add_argument('--length', type=int, default=128)
     p.add_argument('--rank', type=int, default=4)
     p.add_argument('--lr', type=float, default=1e-5)
+    p.add_argument('--direct-suffix', action='store_true')
     args = p.parse_args()
     torch.manual_seed(331)
     model = AutoModelForCausalLM.from_pretrained(
@@ -45,7 +46,7 @@ def main():
             confidence = shifted.softmax(-1).max(-1).values
         # Model-generated tentative prefix, exactly as in PFD. It is not a
         # ground-truth target and is never used as a clean label.
-        reveal = int(torch.randint(0, block, ()))
+        reveal = 0 if args.direct_suffix else int(torch.randint(0, block, ()))
         noisy[:, begin:begin + reveal] = proposal[:, begin:begin + reveal]
         noisy[:, begin + reveal:end] = mask_id
         # Recompute on the actual tentative state and supervise masked targets
