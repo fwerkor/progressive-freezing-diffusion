@@ -38,13 +38,19 @@ def main():
     p.add_argument('--length', type=int, default=128)
     p.add_argument('--every', type=int, default=4)
     p.add_argument('--trajectory-weight', type=float, default=1.0)
+    p.add_argument('--instruction-data', action='store_true')
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
         torch_dtype=torch.bfloat16).cuda().train()
     params = attach(model, args.rank)
-    ids = torch.load(args.train, weights_only=True).long()
+    rows = None
+    if args.instruction_data:
+        rows = torch.load(args.train, weights_only=True)
+        ids = torch.arange(len(rows))
+    else:
+        ids = torch.load(args.train, weights_only=True).long()
     starts = torch.randint(ids.numel() - args.length + 1, (args.steps,),
                            generator=torch.Generator().manual_seed(args.seed))
     optimizer = torch.optim.AdamW(params.values(), lr=args.lr)
@@ -52,11 +58,17 @@ def main():
     supervised = torch.zeros(args.length, dtype=torch.bool)
     supervised[block:] = True
     for step, start in enumerate(starts.tolist(), 1):
-        clean = ids[start:start + args.length][None].cuda()
+        if rows is not None:
+            row = rows[start % len(rows)]
+            clean = torch.tensor(row['ids'], device='cuda')[None]
+            current_supervised = torch.tensor(row['supervised'], device='cuda')[None]
+        else:
+            clean = ids[start:start + args.length][None].cuda()
+            current_supervised = supervised.cuda()[None]
         mask = torch.rand((args.length // block, block), device='cuda') < 0.5
         mask = mask.reshape(1, args.length)
-        mask &= supervised.cuda()
-        packed, labels = explicit_packed(clean, mask, supervised.cuda()[None])
+        mask &= current_supervised
+        packed, labels = explicit_packed(clean, mask, current_supervised)
         optimizer.zero_grad(set_to_none=True)
         loss, logits = native_loss(model, packed, labels)
         extra = torch.zeros((), device='cuda')
@@ -70,7 +82,7 @@ def main():
                 # position; visible candidates remain unlabelled.
                 updated_mask = updated == 151665
                 updated_packed, updated_labels = explicit_packed(
-                    clean, updated_mask, supervised.cuda()[None])
+                    clean, updated_mask, current_supervised)
             extra, _ = native_loss(model, updated_packed, updated_labels)
             duplicates = int(duplicate.sum())
         total = loss + args.trajectory_weight * extra
