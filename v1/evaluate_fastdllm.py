@@ -62,7 +62,8 @@ def main():
                         model, x, max_new_tokens=args.tokens, block_size=32,
                         small_block_size=8, threshold=.9, max_steps=64,
                         window_unique=mode == 'pfd-unique', native_seed=True,
-                        stop_token=151645, official_blocks=True)
+                        stop_token=151645, official_blocks=True,
+                        max_blocks=args.tokens // 32)
                 torch.cuda.synchronize()
                 seconds = time.perf_counter() - start
                 generated = y[0, x.shape[1]:].tolist()
