@@ -66,22 +66,23 @@ def generate_pfd_fastdllm(
         if prefix_length:
             block[:, :prefix_length] = output[:, -prefix_length:]
         active_end = min(block_size, target_length - output.shape[1] + prefix_length)
+        block_past = None
         for begin in range(0, active_end, small_block_size):
             end = min(begin + small_block_size, active_end)
             start = max(begin, prefix_length)
             if start >= end:
                 continue
             window = block[:, start:end]
-            block_past = None
             steps = 0
             while (window == mask_id).any():
                 steps += 1
                 if steps > max_steps:
                     raise RuntimeError("PFD sub-block did not denoise")
                 calls += 1
-                if use_block_cache and block_past is not None and not (
+                cached_window = use_block_cache and block_past is not None and not (
                     block[0, start] == mask_id
-                ):
+                )
+                if cached_window:
                     logits = model(
                         input_ids=window,
                         use_cache=True,
@@ -107,9 +108,15 @@ def generate_pfd_fastdllm(
                     # Official Fast-dLLM slices before shifting. At a window
                     # boundary, discard the preceding-window prediction and
                     # use row zero's own same-position distribution.
-                    logits = torch.cat((logits[:, :1], logits[:, start:end - 1]), dim=1)
+                    if cached_window:
+                        logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
+                    else:
+                        logits = torch.cat((logits[:, :1], logits[:, start:end - 1]), dim=1)
                 else:
-                    logits = logits[:, start - 1:end - 1]
+                    if cached_window:
+                        logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
+                    else:
+                        logits = logits[:, start - 1:end - 1]
                 logits[..., mask_id] = -torch.inf
                 confidence, choice = logits.softmax(-1).max(-1)
                 mask = window == mask_id
