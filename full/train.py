@@ -5,9 +5,12 @@ import torch.nn.functional as F
 from core import *
 
 
-def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0, full_window=0.2):
+def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0, full_window=0.2, teacher_data=None):
     torch.manual_seed(seed)
     data = corpus("train")
+    if teacher_data:
+        teacher = torch.load(teacher_data, weights_only=True).flatten().long().cuda()
+        data = torch.cat((data, teacher))
     model = init(train=True)
     args = layout()
     opt = torch.optim.AdamW(model.parameters(), lr=3e-5, weight_decay=0.01, fused=True)
@@ -105,5 +108,6 @@ if __name__ == "__main__":
     p.add_argument("--causal", action="store_true")
     p.add_argument("--keep", type=float, default=0.0)
     p.add_argument("--full-window", type=float, default=0.2)
+    p.add_argument("--teacher-data")
     a = p.parse_args()
-    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal, a.keep, a.full_window)
+    train(a.steps, a.batch, a.seed, a.name, not a.no_repair, a.causal, a.keep, a.full_window, a.teacher_data)
