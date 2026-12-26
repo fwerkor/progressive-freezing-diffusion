@@ -36,8 +36,6 @@ def generate_pfd_fastdllm(
         return input_ids, 0
     output = input_ids
     target_length = input_ids.shape[1] + max_new_tokens
-    if official_blocks:
-        target_length = input_ids.shape[1] + max_new_tokens // block_size * block_size
     aligned = input_ids[:, : input_ids.shape[1] // block_size * block_size]
     past = None
     initial = None
@@ -146,6 +144,4 @@ def generate_pfd_fastdllm(
         matches = (generated == stop_token).nonzero()
         if len(matches):
             output = output[:, : input_ids.shape[1] + int(matches[0]) + 1]
-    if official_blocks:
-        output = output[:, :target_length]
     return output, calls
