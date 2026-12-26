@@ -87,7 +87,7 @@ def train(steps, batch_size, seed, name, repair, causal=False, keep=0.0):
                         repair=repair and not causal,
                         causal=causal,
                         keep=keep,
-                        source_revision=Path("base/revision").read_text(),
+                        source_revision=(Path(BASE) / "revision").read_text(),
                         window=W,
                         loss=loss.item(),
                     )

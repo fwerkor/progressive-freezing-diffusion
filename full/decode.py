@@ -41,7 +41,7 @@ def ar(model, prefix, cache=None):
 
 
 @torch.inference_mode()
-def decode(model, prompt, count, mode, threshold=0.55, use_cache=True):
+def decode(model, prompt, count, mode, threshold=0.55, use_cache=True, window_unique=False):
     m = mask_id(model)
     cache = DynamicCache() if use_cache else None
     prefix = prompt
@@ -87,6 +87,14 @@ def decode(model, prompt, count, mode, threshold=0.55, use_cache=True):
                     revise = visible & (margin > 0.15 * age.float())
                     fill = (~visible) & ((conf >= 0.06) | (positions == 0))
                 new = torch.where(revise | fill, choice, old)
+                if window_unique:
+                    fresh = (revise | fill) & ~visible
+                    same = new[:, :, None] == new[:, None, :]
+                    earlier = torch.ones(
+                        (W, W), dtype=torch.bool, device=new.device
+                    ).tril(-1)
+                    duplicate = (same & fresh[:, None, :] & earlier[None]).any(-1)
+                    new = torch.where(fresh & duplicate, m, new)
                 ready = (new == choice) & (conf >= threshold)
                 # Never commit right of a hole. Always advance the first position.
                 if mode in ("ratio", "eager"):
