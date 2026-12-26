@@ -23,12 +23,14 @@ def generate_pfd_fastdllm(
         raise ValueError("max_new_tokens must be divisible by block_size")
     output = input_ids
     aligned = input_ids[:, : input_ids.shape[1] // block_size * block_size]
-    past = model(
-        input_ids=aligned,
-        use_cache=True,
-        update_past_key_values=True,
-        block_size=block_size,
-    ).past_key_values
+    past = None
+    if aligned.shape[1]:
+        past = model(
+            input_ids=aligned,
+            use_cache=True,
+            update_past_key_values=True,
+            block_size=block_size,
+        ).past_key_values
     calls = 1
     for _ in range(max_new_tokens // block_size):
         current_length = output.shape[1]
