@@ -37,6 +37,7 @@ def main():
     p.add_argument('--lr', type=float, default=1e-4)
     p.add_argument('--length', type=int, default=128)
     p.add_argument('--every', type=int, default=4)
+    p.add_argument('--trajectory-weight', type=float, default=1.0)
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -72,7 +73,7 @@ def main():
                     clean, updated_mask, supervised.cuda()[None])
             extra, _ = native_loss(model, updated_packed, updated_labels)
             duplicates = int(duplicate.sum())
-        total = loss + extra
+        total = loss + args.trajectory_weight * extra
         total.backward()
         norm = torch.nn.utils.clip_grad_norm_(params.values(), 1.0, error_if_nonfinite=True)
         optimizer.step()
@@ -80,7 +81,9 @@ def main():
             print(json.dumps(dict(step=step, native=loss.item(), trajectory=extra.item(),
                                   duplicates=duplicates, grad=norm.item())), flush=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(dict(config=vars(args), adapter={
+    config = {key: str(value) if isinstance(value, Path) else value
+              for key, value in vars(args).items()}
+    torch.save(dict(config=config, adapter={
         name: value.detach().cpu() for name, value in params.items()}), args.output)
 
 
