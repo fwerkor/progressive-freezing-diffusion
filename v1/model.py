@@ -63,13 +63,15 @@ class MaskPositionEmbedding(torch.nn.Module):
 
     def __init__(self, base_embedding, mask_id: int, max_width: int = 64):
         super().__init__()
-        self.base_embedding = base_embedding
+        # Keep a non-registered callable: registering the base embedding as a
+        # submodule duplicates shared weights in save_pretrained().
+        self.__dict__["base_forward"] = base_embedding.forward
         self.mask_id = mask_id
         hidden = base_embedding.weight.shape[-1]
         self.position = torch.nn.Parameter(torch.zeros(max_width, hidden))
 
     def forward(self, input_ids, position_ids=None):
-        result = self.base_embedding(input_ids)
+        result = self.__dict__["base_forward"](input_ids)
         if position_ids is None:
             position_ids = torch.arange(input_ids.shape[1], device=input_ids.device)[None]
         offset = position_ids.remainder(self.position.shape[0])
