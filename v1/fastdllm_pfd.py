@@ -31,6 +31,7 @@ def generate_pfd_fastdllm(
     commit_threshold=None,
     return_stats=False,
     tentative_reveal=True,
+    clean_commit=False,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -109,6 +110,25 @@ def generate_pfd_fastdllm(
                 # a contiguous confident prefix; if none qualifies, reveal the
                 # highest-confidence position tentatively for another pass.
                 advance = int(ready.long().cumprod(1).sum())
+                if clean_commit and advance > 0:
+                    # Recompute the candidate prefix against the committed
+                    # context without allowing later draft tokens to condition
+                    # it. This is still the same diffusion block prediction,
+                    # not an AR token-by-token verifier.
+                    check = block.clone()
+                    check[:, prefix_length:] = mask_id
+                    check[:, prefix_length:prefix_length + advance] = active[:, :advance]
+                    check_logits = model(
+                        input_ids=check,
+                        use_cache=True,
+                        past_key_values=past,
+                        update_past_key_values=False,
+                        block_size=block_size,
+                    ).logits
+                    check_logits = torch.cat((check_logits[:, :1], check_logits[:, :-1]), dim=1)
+                    check_logits = check_logits[:, prefix_length:active_end]
+                    check_choice = check_logits.argmax(-1)
+                    advance = int((check_choice[:, :advance] == active[:, :advance]).long().cumprod(1).sum())
                 advances.append(advance)
                 reveals.append(int((ready | tentative).sum()))
                 active = updated
