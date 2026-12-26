@@ -29,18 +29,6 @@ class RollingDiffusion:
         self.window_unique = window_unique
         self.stats = DiffusionStats()
 
-
-def remask_duplicate_proposals(tokens: torch.Tensor, mask_id: int, eligible=None):
-    """Keep only the leftmost occurrence of each eligible proposed token."""
-    if eligible is None:
-        eligible = torch.ones_like(tokens, dtype=torch.bool)
-    same = tokens[:, :, None] == tokens[:, None, :]
-    earlier = torch.ones(
-        (tokens.shape[1], tokens.shape[1]), dtype=torch.bool, device=tokens.device
-    ).tril(-1)
-    duplicate = (same & eligible[:, None, :] & earlier[None]).any(-1)
-    return torch.where(eligible & duplicate, mask_id, tokens), eligible & duplicate
-
     def attention_bias(self, length, committed, device):
         """Causal frozen context, bidirectional tentative window, no future leakage."""
         q = torch.arange(length, device=device)
@@ -131,3 +119,15 @@ def remask_duplicate_proposals(tokens: torch.Tensor, mask_id: int, eligible=None
         torch.cuda.synchronize()
         self.stats.seconds += time.perf_counter() - started
         return ids
+
+
+def remask_duplicate_proposals(tokens: torch.Tensor, mask_id: int, eligible=None):
+    """Keep only the leftmost occurrence of each eligible proposed token."""
+    if eligible is None:
+        eligible = torch.ones_like(tokens, dtype=torch.bool)
+    same = tokens[:, :, None] == tokens[:, None, :]
+    earlier = torch.ones(
+        (tokens.shape[1], tokens.shape[1]), dtype=torch.bool, device=tokens.device
+    ).tril(-1)
+    duplicate = (same & eligible[:, None, :] & earlier[None]).any(-1)
+    return torch.where(eligible & duplicate, mask_id, tokens), eligible & duplicate
