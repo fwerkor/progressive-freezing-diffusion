@@ -1,11 +1,13 @@
-"""PFD whole-block progressive freezing for Fast-dLLM v2.
+"""PFD scheduling for Fast-dLLM v2 with official sub-block ordering.
 
-Unlike the baseline's small-block loop, every denoising pass can update all
-unresolved positions in the current block. Only a contiguous confident prefix
-is frozen. This remains pure diffusion generation without AR verification.
+The baseline's causal sub-block order is preserved. PFD optionally suppresses
+repeated new proposals within one sub-block, leaving them masked for the next
+pure diffusion pass. No AR target or verifier is used.
 """
 
 import torch
+
+from v1.window_unique import unique_unmask
 
 
 @torch.no_grad()
@@ -14,6 +16,7 @@ def generate_pfd_fastdllm(
     input_ids,
     max_new_tokens=128,
     block_size=32,
+    small_block_size=8,
     mask_id=151665,
     threshold=0.9,
     max_steps=128,
@@ -26,12 +29,10 @@ def generate_pfd_fastdllm(
     past = None
     if aligned.shape[1]:
         past = model(
-            input_ids=aligned,
-            use_cache=True,
-            update_past_key_values=True,
+            input_ids=aligned, use_cache=True, update_past_key_values=True,
             block_size=block_size,
         ).past_key_values
-    calls = 1
+    calls = int(aligned.shape[1] > 0)
     for _ in range(max_new_tokens // block_size):
         current_length = output.shape[1]
         suffix_length = block_size - current_length % block_size
@@ -39,33 +40,37 @@ def generate_pfd_fastdllm(
             (1, suffix_length), mask_id, dtype=torch.long, device=input_ids.device
         )
         x_t = torch.cat((output, block), dim=1)
-        for _ in range(max_steps):
-            calls += 1
-            logits = model(
-                input_ids=x_t[:, -block_size:],
-                use_cache=True,
-                past_key_values=past,
-                update_past_key_values=False,
-            ).logits
-            logits = torch.cat([logits[:, :1], logits[:, :-1]], dim=1)
-            logits = logits[:, -suffix_length:]
-            confidence, choice = logits.softmax(-1).max(-1)
-            mask = block == mask_id
-            confidence = confidence.masked_fill(~mask, -1)
-            ready = confidence > threshold
-            if window_unique:
-                from v1.window_unique import unique_unmask
-                ready = unique_unmask(choice, confidence, mask, threshold)
-            if not ready.any():
-                ready[torch.arange(1, device=input_ids.device), confidence.argmax(-1)] = True
-            block[ready] = choice[ready]
-            x_t[:, -suffix_length:] = block
-            if not (block == mask_id).any():
+        for sub in range(block_size // small_block_size):
+            begin = sub * small_block_size
+            end = min(begin + small_block_size, suffix_length)
+            if begin >= suffix_length:
                 break
-        if (block == mask_id).any():
-            raise RuntimeError("PFD block did not denoise within max_steps")
+            steps = 0
+            while (block[:, begin:end] == mask_id).any():
+                steps += 1
+                if steps > max_steps:
+                    raise RuntimeError("PFD sub-block did not denoise")
+                calls += 1
+                logits = model(
+                    input_ids=x_t[:, -block_size:],
+                    use_cache=True,
+                    past_key_values=past,
+                    update_past_key_values=False,
+                ).logits
+                logits = torch.cat([logits[:, :1], logits[:, :-1]], dim=1)
+                logits = logits[:, begin:end]
+                confidence, choice = logits.softmax(-1).max(-1)
+                mask = block[:, begin:end] == mask_id
+                confidence = confidence.masked_fill(~mask, -1)
+                ready = confidence > threshold
+                if window_unique:
+                    ready = unique_unmask(choice, confidence, mask, threshold)
+                elif not ready.any():
+                    ready[torch.arange(1, device=input_ids.device), confidence.argmax(-1)] = True
+                block[:, begin:end][ready] = choice[ready]
+                x_t[:, -suffix_length:] = block
         result = model(
-            input_ids=block,
+            input_ids=x_t[:, -block_size:],
             use_cache=True,
             past_key_values=past,
             update_past_key_values=True,
