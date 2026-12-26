@@ -32,6 +32,8 @@ def generate_pfd_fastdllm(
     return_stats=False,
     tentative_reveal=True,
     clean_commit=False,
+    stable_prefix=False,
+    stability_age=2,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -76,6 +78,7 @@ def generate_pfd_fastdllm(
         block_past = None
         if prefix_commit:
             active = block[:, prefix_length:active_end]
+            stable_age = torch.zeros_like(active)
             steps = 0
             while (active == mask_id).any():
                 steps += 1
@@ -95,7 +98,7 @@ def generate_pfd_fastdllm(
                 logits[..., mask_id] = -torch.inf
                 confidence, choice = logits.softmax(-1).max(-1)
                 mask = active == mask_id
-                ready = mask & (confidence >= (
+                candidate_ready = mask & (confidence >= (
                     threshold if commit_threshold is None else commit_threshold
                 ))
                 tentative = torch.zeros_like(mask)
@@ -106,6 +109,19 @@ def generate_pfd_fastdllm(
                     ready &= unique_unmask(choice, confidence, mask, threshold)
                     tentative &= unique_unmask(choice, confidence, mask, threshold)
                 updated = torch.where(ready | tentative, choice, active)
+                if stable_prefix:
+                    # Reveal candidates using the native trajectory, but only
+                    # commit a contiguous prefix after its predictions remain
+                    # unchanged for several denoising passes.
+                    same = (active != mask_id) & (choice == active)
+                    stable_age = torch.where(same, stable_age + 1, 0)
+                    stable_age = torch.where(active == mask_id, 0, stable_age)
+                    ready = (active != mask_id) & (stable_age >= stability_age)
+                    advance = int(ready.long().cumprod(1).sum())
+                    advances.append(advance)
+                    reveals.append(int((ready | tentative).sum()))
+                    active = updated
+                    continue
                 # Do not force an arbitrary high-confidence token. Freeze only
                 # a contiguous confident prefix; if none qualifies, reveal the
                 # highest-confidence position tentatively for another pass.
