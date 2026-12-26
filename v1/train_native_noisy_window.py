@@ -20,6 +20,7 @@ def main():
     p.add_argument('--rank', type=int, default=4)
     p.add_argument('--lr', type=float, default=1e-5)
     p.add_argument('--direct-suffix', action='store_true')
+    p.add_argument('--joint-weight', type=float, default=0.0)
     args = p.parse_args()
     torch.manual_seed(331)
     model = AutoModelForCausalLM.from_pretrained(
@@ -61,6 +62,22 @@ def main():
         optimizer.zero_grad(set_to_none=True)
         loss = torch.nn.functional.cross_entropy(
             shifted[:, :-1].float()[valid], target[valid], reduction='mean')
+        if args.joint_weight:
+            # Penalize joint errors in short contiguous suffix spans. This
+            # targets coherent multi-token jumps rather than isolated token
+            # accuracy, while remaining a pure diffusion training objective.
+            probs = shifted[:, :-1].float().softmax(-1)
+            target_prob = probs.gather(-1, target.unsqueeze(-1)).squeeze(-1)
+            joint = 0.0
+            count = 0
+            for offset in range(0, block, 4):
+                left, right = begin + offset, min(begin + offset + 4, end)
+                if right <= left:
+                    continue
+                segment = target_prob[:, left - 1:right - 1]
+                joint = joint - segment.clamp_min(1e-6).log().sum(-1).mean()
+                count += 1
+            loss = loss + args.joint_weight * joint / max(1, count)
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(params.values(), 1.0, error_if_nonfinite=True)
         optimizer.step()
