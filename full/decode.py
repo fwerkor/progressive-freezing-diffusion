@@ -24,7 +24,11 @@ def window(model, prefix, z, cache=None):
         logits_to_keep=W,
     )
     if cache is not None:
-        cache.crop(n)
+        # Transformers >=5.27 crops by number of removed tokens, not absolute
+        # length. Preserve the PFD invariant that only immutable prefix states
+        # survive; tentative window states are discarded after every pass.
+        current_length = cache.get_seq_length()
+        cache.crop(n - current_length)
     return out.logits[:, :, : mask_id(model)].float()
 
 
