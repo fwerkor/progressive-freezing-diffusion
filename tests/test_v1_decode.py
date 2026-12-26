@@ -1,6 +1,6 @@
 import torch
 
-from v1.decode import RollingDiffusion
+from v1.decode import RollingDiffusion, remask_duplicate_proposals
 from v1.packed import window_layout
 
 
@@ -24,3 +24,20 @@ def test_rolling_window_visibility_matches_packed_training():
     assert (rolling[0, 0, -width:, -width:] == 0).all()
     # Prompt rows remain causal and cannot read tentative tokens.
     assert (rolling[0, 0, :prefix, prefix:] == -torch.inf).all()
+
+
+def test_duplicate_proposals_keep_only_leftmost_new_candidate():
+    tokens = torch.tensor([[7, 7, 8, 7, 9]])
+    eligible = torch.tensor([[True, True, True, True, False]])
+    actual, removed = remask_duplicate_proposals(tokens, 0, eligible)
+    assert actual.tolist() == [[7, 0, 8, 0, 9]]
+    assert removed.tolist() == [[False, True, False, True, False]]
+
+
+def test_duplicate_constraint_does_not_rewrite_existing_tokens():
+    tokens = torch.tensor([[7, 7, 7]])
+    actual, removed = remask_duplicate_proposals(
+        tokens, 0, torch.tensor([[False, True, True]])
+    )
+    assert actual.tolist() == [[7, 7, 0]]
+    assert removed.tolist() == [[False, False, True]]

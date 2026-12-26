@@ -29,6 +29,18 @@ class RollingDiffusion:
         self.window_unique = window_unique
         self.stats = DiffusionStats()
 
+
+def remask_duplicate_proposals(tokens: torch.Tensor, mask_id: int, eligible=None):
+    """Keep only the leftmost occurrence of each eligible proposed token."""
+    if eligible is None:
+        eligible = torch.ones_like(tokens, dtype=torch.bool)
+    same = tokens[:, :, None] == tokens[:, None, :]
+    earlier = torch.ones(
+        (tokens.shape[1], tokens.shape[1]), dtype=torch.bool, device=tokens.device
+    ).tril(-1)
+    duplicate = (same & eligible[:, None, :] & earlier[None]).any(-1)
+    return torch.where(eligible & duplicate, mask_id, tokens), eligible & duplicate
+
     def attention_bias(self, length, committed, device):
         """Causal frozen context, bidirectional tentative window, no future leakage."""
         q = torch.arange(length, device=device)
@@ -95,13 +107,7 @@ class RollingDiffusion:
                 # evidence. Keep only its leftmost *new* candidate and remask
                 # later duplicates for another denoising pass.
                 fresh = update & ~visible & (positions[None] >= first)
-                same_token = new[:, :, None] == new[:, None, :]
-                earlier = torch.ones(
-                    (new.shape[1], new.shape[1]), dtype=torch.bool, device=new.device
-                ).tril(-1)
-                earlier_fresh = fresh[:, None, :] & earlier[None]
-                duplicate = (same_token & earlier_fresh).any(-1)
-                new = torch.where(fresh & duplicate, mask_id, new)
+                new, _ = remask_duplicate_proposals(new, mask_id, fresh)
             self.stats.edits += int(revise.sum())
             ages[:, positions] = torch.where(new == mask_id, 0, torch.where(new == current, ages[:, positions] + 1, 1))
             ids[:, positions] = new

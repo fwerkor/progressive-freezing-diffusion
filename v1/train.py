@@ -144,6 +144,19 @@ def train(args):
                 logits = shifted_logits(model, tokens, corrupted, args.prefix, args.width, pos, bias)
             else:
                 logits = window_logits(model, tokens, corrupted, args.prefix, args.width)
+            if args.dedup_trajectory and step % args.dedup_every == 0:
+                from v1.decode import remask_duplicate_proposals
+                with torch.no_grad():
+                    draft = logits[..., :mask_id].argmax(-1)
+                    proposal = torch.where(holes.reshape_as(targets), draft, corrupted)
+                    proposal, duplicates = remask_duplicate_proposals(
+                        proposal, mask_id, holes.reshape_as(targets)
+                    )
+                    # Retain target supervision on newly remasked duplicates.
+                    times = torch.maximum(times, duplicates.reshape(-1).float())
+                corrupted = proposal
+                holes = (proposal == mask_id).reshape(-1, args.width)
+                logits = window_logits(model, tokens, corrupted, args.prefix, args.width)
             loss_tokens = F.cross_entropy(
                 logits.float().flatten(0, 2), targets.flatten(), reduction="none"
             ).reshape_as(targets)
@@ -246,6 +259,8 @@ def main():
     p.add_argument("--teacher")
     p.add_argument("--adapter-only", action="store_true")
     p.add_argument("--sequential-trajectory", action="store_true")
+    p.add_argument("--dedup-trajectory", action="store_true")
+    p.add_argument("--dedup-every", type=int, default=4)
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
