@@ -18,16 +18,24 @@ def main():
     args = p.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True)
-    rows = json.loads(args.input.read_text())[: args.rows]
+    if args.input.suffix == '.jsonl':
+        rows = [json.loads(line) for line in args.input.open()][: args.rows]
+    else:
+        rows = json.loads(args.input.read_text())[: args.rows]
     packed = []
     for row in rows:
+        if 'input' in row and isinstance(row['input'], list):
+            messages = row['input']
+            response = row['output']
+        else:
+            messages = [{'role': 'user', 'content': row['instruction'] + (
+                '\n\n' + row['input'] if row['input'] else '')}]
+            response = row['output']
         prompt = tokenizer.apply_chat_template(
-            [{'role': 'user', 'content': row['instruction'] + (
-                '\n\n' + row['input'] if row['input'] else '')}],
-            tokenize=False, add_generation_prompt=True)
+            messages, tokenize=False, add_generation_prompt=True)
         prompt_ids = tokenizer(prompt, add_special_tokens=False).input_ids
         response_ids = tokenizer(
-            row['output'] + '<|im_end|>', add_special_tokens=False).input_ids
+            response + '<|im_end|>', add_special_tokens=False).input_ids
         ids = (prompt_ids + response_ids)[: args.length]
         if len(ids) < args.length:
             ids += [tokenizer.pad_token_id] * (args.length - len(ids))
