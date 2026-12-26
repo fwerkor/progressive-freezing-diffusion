@@ -68,7 +68,13 @@ def generate_pfd_fastdllm(
                     update_past_key_values=False,
                     block_size=block_size,
                 ).logits
-                logits = torch.cat([logits[:, :1], logits[:, :-1]], dim=1)[:, start:end]
+                if start == 0 and end > start:
+                    # Official Fast-dLLM slices before shifting. At a window
+                    # boundary, discard the preceding-window prediction and
+                    # use row zero's own same-position distribution.
+                    logits = torch.cat((logits[:, :1], logits[:, start:end - 1]), dim=1)
+                else:
+                    logits = logits[:, start - 1:end - 1]
                 logits[..., mask_id] = -torch.inf
                 confidence, choice = logits.softmax(-1).max(-1)
                 mask = window == mask_id
