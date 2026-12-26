@@ -1,7 +1,8 @@
-"""Progressive-freezing sampler for pretrained pure block-diffusion models.
+"""Progressive freezing on pretrained pure block-diffusion models.
 
-The model does all predictions. No autoregressive target, token verifier, or
-fallback is used. Uncommitted visible candidates remain revisable.
+Only the diffusion model produces tokens. There is no AR target, verifier, or
+fallback. Revealed tokens remain revisable until their age threshold freezes
+them; the cache changes only after a complete block is denoised.
 """
 
 import torch
@@ -16,52 +17,62 @@ def generate_pfd_block_diff(
     max_steps_per_block=32,
     mask_id=None,
     threshold=0.9,
-    fill_threshold=0.2,
+    freeze_age=2,
     edit_margin=0.1,
+    **kwargs,
 ):
     if gen_length % block_length:
         raise ValueError("gen_length must be divisible by block_length")
+    if prompt.shape[0] != 1:
+        raise ValueError("the initial PFD adapter supports batch size one")
     mask_id = model.mask_token_id if mask_id is None else mask_id
     x = prompt.clone()
     past = model(prompt, use_cache=True).past_key_values
     calls = 1
-    for block in range(gen_length // block_length):
+    for _ in range(gen_length // block_length):
         tentative = torch.full(
-            (prompt.shape[0], block_length), mask_id, dtype=prompt.dtype, device=prompt.device
+            (1, block_length), mask_id, dtype=prompt.dtype, device=prompt.device
         )
         age = torch.zeros_like(tentative)
-        frozen = 0
-        for _ in range(max_steps_per_block):
-            if frozen == block_length:
-                break
+        frozen = torch.zeros_like(tentative, dtype=torch.bool)
+        schedule = [block_length // max_steps_per_block] * max_steps_per_block
+        for i in range(block_length % max_steps_per_block):
+            schedule[i] += 1
+        for reveal_count in schedule:
             calls += 1
+            if int((~frozen).sum()) == 0:
+                break
             logits = model(tentative, past_key_values=past, use_cache=False).logits
             confidence, choice = logits.softmax(-1).max(-1)
             visible = tentative != mask_id
             old_logit = logits.gather(-1, tentative.clamp_max(mask_id - 1).unsqueeze(-1)).squeeze(-1)
-            revise = visible & ((logits.amax(-1) - old_logit) > edit_margin * age)
-            fill = ~visible & (confidence >= fill_threshold)
+            revise = visible & ~frozen & ((logits.amax(-1) - old_logit) > edit_margin * age)
+            remaining = ~visible & ~frozen
+            score = confidence.masked_fill(~remaining, -1)
+            count = min(reveal_count, int(remaining.sum()))
+            fill = torch.zeros_like(visible)
+            if count:
+                fill.scatter_(1, score.topk(count, dim=1).indices, True)
             tentative = torch.where(revise | fill, choice, tentative)
             age = torch.where(
-                tentative == mask_id, 0, torch.where(tentative == choice, age + 1, 1)
+                tentative == mask_id,
+                0,
+                torch.where(revise, 1, torch.where(visible, age + 1, 1)),
             )
-            ready = (tentative == choice) & (confidence >= threshold)
-            ready &= torch.arange(block_length, device=prompt.device)[None] >= frozen
-            # Freeze only a contiguous left prefix. Later tentative tokens are
-            # not cache-visible and can still be revised on the next pass.
-            advance = int(ready.long().cumprod(1).min().item())
-            frozen = min(block_length, frozen + advance)
-            if advance == 0 and frozen < block_length:
-                # At least one unresolved position must eventually be proposed;
-                # this does not freeze it until its confidence is sufficient.
-                first = tentative[:, frozen]
-                tentative[:, frozen] = torch.where(
-                    first == mask_id, choice[:, frozen], first
-                )
-        if frozen < block_length:
-            raise RuntimeError("pure diffusion block did not reach its confidence gate")
-        block_ids = tentative
-        x = torch.cat((x, block_ids), dim=1)
-        past = model(block_ids, past_key_values=past, use_cache=True).past_key_values
+            # Freeze contiguous confident old positions, not arbitrary holes.
+            # This is the PFD commitment rule inside the pure diffusion block.
+            for position in range(block_length):
+                if frozen[0, position]:
+                    continue
+                if tentative[0, position] == mask_id:
+                    break
+                if confidence[0, position] >= threshold and age[0, position] >= freeze_age:
+                    frozen[0, position] = True
+                else:
+                    break
+        if (tentative == mask_id).any():
+            raise RuntimeError("pure diffusion block ended with unresolved masks")
+        x = torch.cat((x, tentative), dim=1)
+        past = model(tentative, past_key_values=past, use_cache=True).past_key_values
         calls += 1
     return x, calls
