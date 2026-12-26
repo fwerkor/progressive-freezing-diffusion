@@ -23,6 +23,8 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - A whole-block continuous-prefix sampler occasionally committed two to four tokens in one pass, but then collapsed to one tentative reveal per pass and generated severe repetition (96–99 forwards for the tested output). Disabling tentative reveals prevented progress. Thus multi-token PFD commitment must be trained explicitly; changing only the inference rule is not sufficient.
 - Direct Qwen2.5-0.5B conversion was tested with a 2,000-step native-mask stage followed by 1,000 mixed progressive-prefix steps. Ordinary generation learned a short coherent prefix but long generations degraded; continuous-prefix generation still collapsed. Masked-position accuracy was about 42–57% in the first progressive pilot, not merely a threshold-calibration issue. These small checkpoints are negative controls and are not release candidates.
 - A subsequent oracle-prefix trajectory collector did not produce trustworthy supervision: its shifted-target diagnostics were inconsistent and low accuracy was dominated by protocol mismatch. It is not used for training. No trajectory-distillation claim is made.
+- A separate clean-prefix natural-text pilot also failed to produce coherent multi-token commits. This eliminates chat-template mismatch as the sole explanation. At this stage, short AR-to-diffusion conversion is not a validated route to the final model; the remaining credible approach is to adapt a pretrained strong block-diffusion model with tightly controlled on-policy PFD scheduling.
+- On-policy adaptation showed that the first PFD step can advance 3–8 tokens, but subsequent draft-conditioned predictions repeat badly. A clean-commit recheck either rejected all advances or left the draft-contaminated trajectory unchanged. It is rejected: it does not solve the problem and risks becoming token-by-token verification. Multi-token commitment must be learned jointly in the native noisy-window trajectory.
 
 ## Research implication
 
@@ -46,3 +48,13 @@ DeltaNet linear attention with recurrent state. PFD training must define how
 noisy bidirectional blocks interact with both components and must freeze their
 cache/state only after block commitment. A generic bidirectional mask alone is
 not a valid Qwen4 PFD implementation.
+
+The complete BF16 repository was downloaded and converted to a reusable
+text-only checkpoint (`assets/Qwen4-35B-A3B-text`, about 104 GB including the
+n-gram embedding). The PLE embedding is assembled from 128 shards. Official MTP
+weights are excluded from the PFD text checkpoint. With four A6000 GPUs and a
+32 GiB per-device loading limit, the official text model generated
+`Large language models are a type of` in a real eight-token BF16 smoke test.
+The generation call took 1.78 s in the Python fallback environment; this is not
+an optimized throughput result. The Q5_K_M llama.cpp baseline also ran
+successfully at about 104 tok/s in a separate short smoke test.
