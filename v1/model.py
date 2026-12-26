@@ -11,11 +11,12 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
         dtype=torch.float32 if train else torch.bfloat16,
         attn_implementation="sdpa",
         output_loading_info=True,
-    ).cuda()
+    )
     if isinstance(model, tuple):
         model, loading_info = model
     else:
         loading_info = {}
+    model = model.cuda()
     if model.config.vocab_size < model.get_input_embeddings().weight.shape[0]:
         raise ValueError("inconsistent vocabulary configuration")
     mask_id = getattr(model.config, "mask_token_id", None)
