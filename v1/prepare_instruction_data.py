@@ -13,7 +13,7 @@ def main():
     p.add_argument('--model', required=True)
     p.add_argument('--input', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
-    p.add_argument('--rows', type=int, default=4096)
+    p.add_argument('--rows', type=int, default=52002)
     p.add_argument('--length', type=int, default=256)
     args = p.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(

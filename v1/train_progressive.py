@@ -35,6 +35,8 @@ def main():
     p.add_argument('--log-every', type=int, default=100)
     p.add_argument('--native-mask', action='store_true')
     p.add_argument('--progressive-probability', type=float, default=1.0)
+    p.add_argument('--resume', type=Path)
+    p.add_argument('--save-every', type=int, default=500)
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -50,8 +52,17 @@ def main():
     starts = torch.randint(len(ids) - (1 if rows is not None else args.length) + 1,
                            (args.steps,), generator=torch.Generator().manual_seed(args.seed))
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    start_step = 0
+    if args.resume and args.resume.exists():
+        checkpoint = torch.load(args.resume, weights_only=True)
+        model.load_state_dict(checkpoint['model'])
+        optimizer.load_state_dict(checkpoint['optimizer'])
+        start_step = checkpoint['step']
+        print(json.dumps(dict(resume=str(args.resume), step=start_step)), flush=True)
     block = model.model.bd_size
     for step, start in enumerate(starts.tolist(), 1):
+        if step <= start_step:
+            continue
         if rows is not None:
             row = rows[start % len(rows)]
             clean = torch.tensor(row['ids'], device='cuda')[None]
@@ -75,6 +86,10 @@ def main():
                                   revealed=int((~mask & supervised).sum()),
                                   supervised=int(supervised.sum()),
                                   memory_gib=torch.cuda.max_memory_allocated()/2**30)), flush=True)
+        if step % args.save_every == 0 and step != args.steps:
+            checkpoint = args.output.with_suffix(f'.checkpoint-{step}.pt')
+            torch.save(dict(step=step, model=model.state_dict(),
+                            optimizer=optimizer.state_dict()), checkpoint)
     args.output.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(args.output, safe_serialization=True)
     (args.output / 'training.json').write_text(json.dumps(vars(args), default=str, indent=2))
