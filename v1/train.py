@@ -153,7 +153,8 @@ def train(args):
                         proposal, mask_id, holes.reshape_as(targets)
                     )
                     # Retain target supervision on newly remasked duplicates.
-                    times = torch.maximum(times, duplicates.reshape(-1).float())
+                    window_duplicates = duplicates.reshape(args.batch, args.windows, -1).any(-1)
+                    times = torch.maximum(times, window_duplicates.reshape(-1).float())
                 corrupted = proposal
                 holes = (proposal == mask_id).reshape(-1, args.width)
                 logits = window_logits(model, tokens, corrupted, args.prefix, args.width)
