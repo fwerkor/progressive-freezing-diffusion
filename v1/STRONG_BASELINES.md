@@ -20,6 +20,7 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - After matching native seed, cache, shifted-logit, EOS, and block-count semantics, PFD reproduced the official generator token-for-token on all eight paired prompts. Three interleaved runs measured 90.04 tok/s officially and 93.46 tok/s for PFD, with 93.79 tok/s for window-unique. These small runtime differences are not the required 3x speedup.
 - On repetition-prone prompts and larger windows, window-unique corrected outputs such as `ten colors colors` to `ten colors` and improved list structure, at a measured throughput cost of roughly 4–8%. It can also remove user-requested repetitions, so it must remain a configurable sampler policy rather than an unconditional default.
 - A 300-step WikiText LoRA on native explicit trajectories did not improve generation. Full-weight and 0.1-weight duplicate-remasking variants still produced repetition on poetry; they are negative controls, not accepted PFD weights. Future trajectory training must use task-matched data and an original-loss control before scaling.
+- A whole-block continuous-prefix sampler occasionally committed two to four tokens in one pass, but then collapsed to one tentative reveal per pass and generated severe repetition (96–99 forwards for the tested output). Disabling tentative reveals prevented progress. Thus multi-token PFD commitment must be trained explicitly; changing only the inference rule is not sufficient.
 
 ## Research implication
 
