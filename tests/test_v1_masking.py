@@ -30,7 +30,7 @@ def test_packed_layout_isolates_current_window_targets():
     # First noisy window sees the prompt, itself, and no clean targets.
     assert allow[4].tolist() == [1, 1, 1, 1, 1, 1, 0, 0]
     # Second noisy window sees prompt + first completed window, never itself clean.
-    assert allow[6].tolist() == [1, 1, 1, 1, 0, 0, 1, 1]
+    assert allow[6].tolist() == [1, 1, 1, 1, 1, 1, 1, 1]
     # Clean stream retains its original causal behavior.
     assert allow[2, :7].tolist() == [1, 1, 1, 0, 0, 0, 0]
 

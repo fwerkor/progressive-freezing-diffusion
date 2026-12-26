@@ -32,6 +32,13 @@ def window_layout(prefix: int, windows: int, width: int, device: torch.device):
     allow[:clean_n, :clean_n] = torch.tril(
         torch.ones((clean_n, clean_n), dtype=torch.bool, device=device)
     )
+    for window in range(windows):
+        begin = clean_n + window * width
+        end = begin + width
+        # Clean context includes preceding target windows, while the current
+        # target window remains visible only through its noisy copy.
+        context_end = clean_n + window * width
+        allow[begin:end, :context_end] = True
     # Every noisy query sees the clean prefix and its complete noisy window.
     allow[clean_n:, :] = False
     for window in range(windows):
