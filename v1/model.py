@@ -10,7 +10,12 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
         revision=revision,
         dtype=torch.float32 if train else torch.bfloat16,
         attn_implementation="sdpa",
+        output_loading_info=True,
     ).cuda()
+    if isinstance(model, tuple):
+        model, loading_info = model
+    else:
+        loading_info = {}
     if model.config.vocab_size < model.get_input_embeddings().weight.shape[0]:
         raise ValueError("inconsistent vocabulary configuration")
     mask_id = getattr(model.config, "mask_token_id", None)
@@ -31,6 +36,15 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
     model.train(train)
     if getattr(model.config, "pfd_mask_position", False):
         attach_mask_position_embedding(model)
+        from safetensors.torch import load_file
+        from pathlib import Path
+        checkpoint = Path(path) / "model.safetensors"
+        if checkpoint.exists():
+            state = load_file(str(checkpoint))
+            key = "pfd_mask_embedding.position"
+            if key in state:
+                with torch.no_grad():
+                    model.pfd_mask_embedding.position.copy_(state[key])
     return model
 
 
