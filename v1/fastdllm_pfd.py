@@ -22,6 +22,7 @@ def generate_pfd_fastdllm(
     max_steps=128,
     window_unique=False,
     guard_boundary=False,
+    native_seed=False,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -35,12 +36,17 @@ def generate_pfd_fastdllm(
     target_length = input_ids.shape[1] + max_new_tokens
     aligned = input_ids[:, : input_ids.shape[1] // block_size * block_size]
     past = None
+    initial = None
     if aligned.shape[1]:
-        past = model(
+        initial = model(
             input_ids=aligned, use_cache=True, update_past_key_values=True,
             block_size=block_size,
-        ).past_key_values
+        )
+        past = initial.past_key_values
     calls = int(aligned.shape[1] > 0)
+    if native_seed and aligned.shape[1] == input_ids.shape[1]:
+        seed = initial.logits[:, -1:].argmax(-1)
+        output = torch.cat((output, seed), dim=1)
     while output.shape[1] < target_length:
         prefix_length = output.shape[1] % block_size
         block = torch.full(
@@ -92,12 +98,16 @@ def generate_pfd_fastdllm(
                 window.copy_(torch.where(ready & mask, choice, window))
         output = torch.cat((output, block[:, prefix_length:active_end]), dim=1)
         if output.shape[1] < target_length:
-            past = model(
+            complete = model(
                 input_ids=block,
                 use_cache=True,
                 past_key_values=past,
                 update_past_key_values=True,
                 block_size=block_size,
-            ).past_key_values
+            )
+            past = complete.past_key_values
             calls += 1
+            if native_seed:
+                seed = complete.logits[:, -1:].argmax(-1)
+                output = torch.cat((output, seed), dim=1)
     return output, calls
