@@ -23,6 +23,8 @@ def generate_pfd_fastdllm(
     window_unique=False,
     guard_boundary=False,
     native_seed=False,
+    stop_token=None,
+    official_blocks=False,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -34,6 +36,8 @@ def generate_pfd_fastdllm(
         return input_ids, 0
     output = input_ids
     target_length = input_ids.shape[1] + max_new_tokens
+    if official_blocks:
+        target_length = input_ids.shape[1] + max_new_tokens // block_size * block_size
     aligned = input_ids[:, : input_ids.shape[1] // block_size * block_size]
     past = None
     initial = None
@@ -48,6 +52,8 @@ def generate_pfd_fastdllm(
         seed = initial.logits[:, -1:].argmax(-1)
         output = torch.cat((output, seed), dim=1)
     while output.shape[1] < target_length:
+        if stop_token is not None and stop_token in output[0, input_ids.shape[1]:]:
+            break
         prefix_length = output.shape[1] % block_size
         block = torch.full(
             (1, block_size), mask_id, dtype=input_ids.dtype, device=input_ids.device
@@ -97,6 +103,14 @@ def generate_pfd_fastdllm(
                     ready[:, 0] |= mask[:, 0]
                 window.copy_(torch.where(ready & mask, choice, window))
         output = torch.cat((output, block[:, prefix_length:active_end]), dim=1)
+        if stop_token is not None:
+            generated = output[0, input_ids.shape[1]:]
+            matches = (generated == stop_token).nonzero()
+            if len(matches):
+                end_position = input_ids.shape[1] + int(matches[0]) + 1
+                if (output[0, input_ids.shape[1]:end_position - 1] != mask_id).all():
+                    output = output[:, :end_position]
+                    break
         if output.shape[1] < target_length:
             complete = model(
                 input_ids=block,
@@ -110,4 +124,11 @@ def generate_pfd_fastdllm(
             if native_seed:
                 seed = complete.logits[:, -1:].argmax(-1)
                 output = torch.cat((output, seed), dim=1)
+    if stop_token is not None:
+        generated = output[0, input_ids.shape[1]:]
+        matches = (generated == stop_token).nonzero()
+        if len(matches):
+            output = output[:, : input_ids.shape[1] + int(matches[0]) + 1]
+    if official_blocks:
+        output = output[:, :target_length]
     return output, calls
