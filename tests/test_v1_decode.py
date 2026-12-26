@@ -2,6 +2,7 @@ import torch
 
 from v1.decode import RollingDiffusion, remask_duplicate_proposals
 from v1.packed import window_layout
+from v1.window_unique import unique_unmask
 
 
 class Config:
@@ -41,3 +42,11 @@ def test_duplicate_constraint_does_not_rewrite_existing_tokens():
     )
     assert actual.tolist() == [[7, 7, 0]]
     assert removed.tolist() == [[False, False, True]]
+
+
+def test_fast_dllm_unique_unmask_keeps_progress_and_mask():
+    tokens = torch.tensor([[7, 7, 8, 7]])
+    scores = torch.tensor([[0.9, 0.8, 0.7, 0.6]])
+    mask = torch.tensor([[True, True, True, False]])
+    selected = unique_unmask(tokens, scores, mask, threshold=0.5)
+    assert selected.tolist() == [[True, False, True, False]]

@@ -20,3 +20,12 @@ PFD v1 is a **pure diffusion language model**. Its released inference path does 
 ## Relation to Pilot 03
 
 Pilot 03 was a negative result for unrestricted shifted-window conversion: mask-only dense generation was fast but degraded quality, while self-draft repair did not fix it. Those results and code remain in `full/` and `results/full/` as controls, not as evidence for the final claim.
+
+## Strong pure-diffusion baselines
+
+The research branch also evaluates PFD sampling on NVIDIA Efficient-DLM-4B and
+Fast-dLLM v2 1.5B. These are third-party pretrained diffusion controls, not PFD
+results or redistributed final weights. Fast-dLLM v2 is Apache-2.0 and is
+initialized from Qwen2.5-1.5B-Instruct. At threshold 0.9, the optional
+window-unique rule preserved tested outputs exactly, with no measured forward
+count reduction. It is not evidence of speedup or final model quality.
