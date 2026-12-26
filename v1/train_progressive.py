@@ -90,6 +90,11 @@ def main():
             checkpoint = args.output.with_suffix(f'.checkpoint-{step}.pt')
             torch.save(dict(step=step, model=model.state_dict(),
                             optimizer=optimizer.state_dict()), checkpoint)
+            # Keep only the two newest resumable states. Final model artifacts
+            # are saved separately and are never deleted by this rotation.
+            previous = args.output.with_suffix(f'.checkpoint-{step - 2 * args.save_every}.pt')
+            if previous.exists():
+                previous.unlink()
     args.output.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(args.output, safe_serialization=True)
     (args.output / 'training.json').write_text(json.dumps(vars(args), default=str, indent=2))
