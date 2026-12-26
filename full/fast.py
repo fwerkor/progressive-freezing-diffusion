@@ -2,7 +2,7 @@
 
 import torch
 from graph import Replay
-from kernels import norm, rotate
+from pfd_kernels import norm, rotate
 from torch.nn import functional as F
 
 
