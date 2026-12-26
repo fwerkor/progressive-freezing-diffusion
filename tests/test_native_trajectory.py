@@ -1,0 +1,24 @@
+import torch
+
+from v1.native_trajectory import explicit_packed, remask_duplicate_predictions
+
+
+def test_explicit_packed_complements_masks_and_labels():
+    clean = torch.tensor([[10, 11, 12, 13]])
+    masked = torch.tensor([[True, False, True, False]])
+    supervised = torch.tensor([[False, True, True, True]])
+    packed, labels = explicit_packed(clean, masked, supervised)
+    assert packed[:, :4].tolist() == [[10, 11, 151665, 13], [10, 151665, 12, 151665]]
+    assert packed[:, 4:].tolist() == clean.repeat(2, 1).tolist()
+    assert labels.tolist() == [[-100, -100, 12, -100], [-100, 11, -100, 13]]
+
+
+def test_duplicate_predictions_are_remasked_per_block():
+    noisy = torch.tensor([[151665, 151665, 151665, 151665]])
+    logits = torch.zeros(1, 4, 20)
+    logits[0, :, 7] = 1
+    logits[0, 2:, 8] = 2
+    actual, removed = remask_duplicate_predictions(noisy, logits, 151665, 4)
+    # Shifted predictions are [8, 7, 7, 7], so only the leftmost 7 remains.
+    assert actual.tolist() == [[8, 7, 151665, 151665]]
+    assert removed.tolist() == [[False, False, True, True]]

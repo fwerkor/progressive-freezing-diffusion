@@ -17,6 +17,8 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - Window-unique on earlier small PFD checkpoints did not improve repetition and sometimes reduced throughput. On the strong Fast-dLLM control it preserved high-threshold outputs but is not a speed result.
 - On 16 paired prompts with Fast-dLLM v2 1.5B, the strict window-unique rule removed all measured block-boundary adjacent repeats (13 to 0 in the recorded run), but left forward-call count unchanged. Vectorizing the rule improved measured throughput from 90.34 to 91.21 tok/s on the same A6000, about 0.96%, with identical tokens and calls. This is an engineering micro-optimization, not the required 3x result.
 - The official Fast-dLLM generator has an additional block-boundary model-predicted seed and can stop early on EOS. PFD strict mode does not silently add that seed. Comparisons therefore report official-protocol and strict-pure-diffusion protocol separately.
+- After matching native seed, cache, shifted-logit, EOS, and block-count semantics, PFD reproduced the official generator token-for-token on all eight paired prompts. Three interleaved runs measured 90.04 tok/s officially and 93.46 tok/s for PFD, with 93.79 tok/s for window-unique. These small runtime differences are not the required 3x speedup.
+- On repetition-prone prompts and larger windows, window-unique corrected outputs such as `ten colors colors` to `ten colors` and improved list structure, at a measured throughput cost of roughly 4–8%. It can also remove user-requested repetitions, so it must remain a configurable sampler policy rather than an unconditional default.
 
 ## Research implication
 
