@@ -26,6 +26,7 @@ def generate_pfd_fastdllm(
     stop_token=None,
     official_blocks=False,
     max_blocks=None,
+    use_block_cache=False,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -71,19 +72,37 @@ def generate_pfd_fastdllm(
             if start >= end:
                 continue
             window = block[:, start:end]
+            block_past = None
             steps = 0
             while (window == mask_id).any():
                 steps += 1
                 if steps > max_steps:
                     raise RuntimeError("PFD sub-block did not denoise")
                 calls += 1
-                logits = model(
-                    input_ids=block,
-                    use_cache=True,
-                    past_key_values=past,
-                    update_past_key_values=False,
-                    block_size=block_size,
-                ).logits
+                if use_block_cache and block_past is not None and not (
+                    block[0, start] == mask_id
+                ):
+                    logits = model(
+                        input_ids=window,
+                        use_cache=True,
+                        past_key_values=past,
+                        update_past_key_values=False,
+                        block_size=block_size,
+                        use_block_cache=True,
+                        block_past_key_values=block_past,
+                        replace_position=start,
+                    ).logits
+                else:
+                    output = model(
+                        input_ids=block,
+                        use_cache=True,
+                        past_key_values=past,
+                        update_past_key_values=False,
+                        block_size=block_size,
+                        use_block_cache=use_block_cache,
+                    )
+                    logits = output.logits
+                    block_past = output.block_past_key_values
                 if start == 0 and end > start:
                     # Official Fast-dLLM slices before shifting. At a window
                     # boundary, discard the preceding-window prediction and
