@@ -34,6 +34,7 @@ def main():
     p.add_argument('--instruction-data', action='store_true')
     p.add_argument('--log-every', type=int, default=100)
     p.add_argument('--native-mask', action='store_true')
+    p.add_argument('--progressive-probability', type=float, default=1.0)
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -58,7 +59,7 @@ def main():
         else:
             clean = ids[start:start + args.length][None].cuda()
             supervised = torch.arange(args.length, device='cuda') >= block
-        if args.native_mask:
+        if args.native_mask or torch.rand((), device=clean.device) >= args.progressive_probability:
             mask = (torch.rand((args.length // block, block), device=clean.device) < 0.5).reshape(-1)
             mask &= supervised
         else:
