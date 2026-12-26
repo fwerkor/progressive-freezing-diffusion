@@ -23,7 +23,7 @@ def main():
     torch.manual_seed(331)
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
-        torch_dtype=torch.bfloat16).cuda().train()
+        torch_dtype=torch.bfloat16).cuda().eval()
     params = attach(model, args.rank)
     ids = torch.load(args.text, weights_only=True).long()
     optimizer = torch.optim.AdamW(params.values(), lr=args.lr)
