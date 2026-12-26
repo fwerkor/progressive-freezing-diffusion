@@ -29,6 +29,8 @@ def load_base(path: str, revision: str | None = None, train: bool = False):
     model.config.mask_token_id = mask_id
     model.config.pfd_pure_diffusion = True
     model.train(train)
+    if getattr(model.config, "pfd_mask_position", False):
+        attach_mask_position_embedding(model)
     return model
 
 
@@ -46,6 +48,33 @@ def freeze_backbone_for_diffusion(model):
         parameter.requires_grad = True
     model.config.pfd_adapter_only = True
     return model
+
+
+def attach_mask_position_embedding(model, max_width: int = 64):
+    model.pfd_mask_embedding = MaskPositionEmbedding(
+        model.get_input_embeddings(), model.config.mask_token_id, max_width
+    ).to(model.device)
+    model.config.pfd_mask_position = True
+    return model
+
+
+class MaskPositionEmbedding(torch.nn.Module):
+    """Differentiate unresolved positions while sharing the mask symbol."""
+
+    def __init__(self, base_embedding, mask_id: int, max_width: int = 64):
+        super().__init__()
+        self.base_embedding = base_embedding
+        self.mask_id = mask_id
+        hidden = base_embedding.weight.shape[-1]
+        self.position = torch.nn.Parameter(torch.zeros(max_width, hidden))
+
+    def forward(self, input_ids, position_ids=None):
+        result = self.base_embedding(input_ids)
+        if position_ids is None:
+            position_ids = torch.arange(input_ids.shape[1], device=input_ids.device)[None]
+        offset = position_ids.remainder(self.position.shape[0])
+        addition = self.position[offset].to(result.dtype)
+        return torch.where((input_ids == self.mask_id).unsqueeze(-1), result + addition, result)
 
 
 def save_checkpoint(model, base: str, destination: str, revision: str | None = None):

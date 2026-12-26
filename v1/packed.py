@@ -68,8 +68,14 @@ def window_logits(model, tokens, corrupted, prefix: int, width: int):
     if model.dtype != torch.float32:
         bias = bias.to(model.dtype)
     ids = pack_windows(tokens, corrupted, prefix, width)
+    embedding = getattr(model, "pfd_mask_embedding", None)
+    model_inputs = {"input_ids": ids}
+    if embedding is not None:
+        model_inputs = {
+            "inputs_embeds": embedding(ids, pos),
+        }
     result = model(
-        input_ids=ids,
+        **model_inputs,
         attention_mask=bias,
         position_ids=pos,
         use_cache=False,

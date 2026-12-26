@@ -61,10 +61,15 @@ class RollingDiffusion:
             start = committed - int(self.shift)
             positions = torch.arange(start, min(start + width, ids.shape[1]), device=ids.device)
             current = ids[:, positions]
+            embedding = getattr(self.model, "pfd_mask_embedding", None)
+            model_inputs = {"input_ids": ids}
+            position_ids = torch.arange(ids.shape[1], device=ids.device)[None]
+            if embedding is not None:
+                model_inputs = {"inputs_embeds": embedding(ids, position_ids)}
             logits = self.model(
-                input_ids=ids,
+                **model_inputs,
                 attention_mask=self.attention_bias(ids.shape[1], committed, ids.device),
-                position_ids=torch.arange(ids.shape[1], device=ids.device)[None],
+                position_ids=position_ids,
                 use_cache=False,
             ).logits[:, -len(positions) :].float()
             if self.repeat_penalty > 0:

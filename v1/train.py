@@ -20,7 +20,7 @@ from datasets import load_dataset
 from transformers import AutoTokenizer
 
 from v1.masking import positional_mask
-from v1.model import freeze_backbone_for_diffusion, load_base, save_checkpoint
+from v1.model import attach_mask_position_embedding, freeze_backbone_for_diffusion, load_base, save_checkpoint
 from v1.packed import pack_windows, window_layout, window_logits
 
 
@@ -68,6 +68,8 @@ def train(args):
     (run / "config.json").write_text(json.dumps(vars(args), indent=2) + "\n")
     data = prepare_data(args.base, args.revision, Path(args.data))["train"]
     model = load_base(args.base, args.revision, train=True)
+    if args.mask_position:
+        model = attach_mask_position_embedding(model)
     if args.adapter_only:
         model = freeze_backbone_for_diffusion(model)
     teacher_model = None
@@ -262,6 +264,7 @@ def main():
     p.add_argument("--sequential-trajectory", action="store_true")
     p.add_argument("--dedup-trajectory", action="store_true")
     p.add_argument("--dedup-every", type=int, default=4)
+    p.add_argument("--mask-position", action="store_true")
     p.add_argument("--log-every", type=int, default=25)
     p.add_argument("--checkpoint-every", type=int, default=1000000)
     train(p.parse_args())
