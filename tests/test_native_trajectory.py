@@ -21,4 +21,4 @@ def test_duplicate_predictions_are_remasked_per_block():
     actual, removed = remask_duplicate_predictions(noisy, logits, 151665, 4)
     # Shifted predictions are [7, 7, 7, 8], so only the leftmost 7 remains.
     assert actual.tolist() == [[7, 151665, 151665, 8]]
-    assert removed.tolist() == [[False, False, True, True]]
+    assert removed.tolist() == [[False, True, True, False]]
