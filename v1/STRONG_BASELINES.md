@@ -22,6 +22,7 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - A 300-step WikiText LoRA on native explicit trajectories did not improve generation. Full-weight and 0.1-weight duplicate-remasking variants still produced repetition on poetry; they are negative controls, not accepted PFD weights. Future trajectory training must use task-matched data and an original-loss control before scaling.
 - A whole-block continuous-prefix sampler occasionally committed two to four tokens in one pass, but then collapsed to one tentative reveal per pass and generated severe repetition (96–99 forwards for the tested output). Disabling tentative reveals prevented progress. Thus multi-token PFD commitment must be trained explicitly; changing only the inference rule is not sufficient.
 - Direct Qwen2.5-0.5B conversion was tested with a 2,000-step native-mask stage followed by 1,000 mixed progressive-prefix steps. Ordinary generation learned a short coherent prefix but long generations degraded; continuous-prefix generation still collapsed. Masked-position accuracy was about 42–57% in the first progressive pilot, not merely a threshold-calibration issue. These small checkpoints are negative controls and are not release candidates.
+- A subsequent oracle-prefix trajectory collector did not produce trustworthy supervision: its shifted-target diagnostics were inconsistent and low accuracy was dominated by protocol mismatch. It is not used for training. No trajectory-distillation claim is made.
 
 ## Research implication
 
