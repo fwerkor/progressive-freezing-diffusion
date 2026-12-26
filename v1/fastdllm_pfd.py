@@ -101,6 +101,7 @@ def generate_pfd_fastdllm(
                 candidate_ready = mask & (confidence >= (
                     threshold if commit_threshold is None else commit_threshold
                 ))
+                ready = candidate_ready
                 tentative = torch.zeros_like(mask)
                 best = confidence.masked_fill(~mask, -1).argmax(-1, keepdim=True)
                 if tentative_reveal:
