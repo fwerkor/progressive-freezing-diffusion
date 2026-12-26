@@ -19,6 +19,7 @@ def generate_pfd_block_diff(
     threshold=0.9,
     freeze_age=2,
     edit_margin=0.1,
+    dynamic_schedule=False,
     **kwargs,
 ):
     if gen_length % block_length:
@@ -40,7 +41,7 @@ def generate_pfd_block_diff(
         schedule = [block_length // max_steps_per_block] * max_steps_per_block
         for i in range(block_length % max_steps_per_block):
             schedule[i] += 1
-        for reveal_count in schedule:
+        for step, reveal_count in enumerate(schedule):
             calls += 1
             if int((~frozen).sum()) == 0:
                 break
@@ -60,6 +61,15 @@ def generate_pfd_block_diff(
             fill = torch.zeros_like(visible)
             if count:
                 fill.scatter_(1, score.topk(count, dim=1).indices, True)
+            if dynamic_schedule and step + 1 < len(schedule):
+                # Reallocate the next pass's reveal budget to the current
+                # pass when many positions are already confident. This keeps
+                # the total NFE fixed while spending updates on hard tokens.
+                bonus = min(reveal_count, int((confidence >= threshold).sum()))
+                if bonus:
+                    extra = score.topk(count + bonus, dim=1).indices
+                    fill.scatter_(1, extra, True)
+                    schedule[step + 1] = max(0, schedule[step + 1] - bonus)
             tentative = torch.where(revise | fill, choice, tentative)
             edits += int(revise.sum())
             old_confidence = torch.where(revise | fill, confidence, old_confidence)
