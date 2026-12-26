@@ -29,11 +29,13 @@ def generate_pfd_block_diff(
     x = prompt.clone()
     past = model(prompt, use_cache=True).past_key_values
     calls = 1
+    edits = 0
     for _ in range(gen_length // block_length):
         tentative = torch.full(
             (1, block_length), mask_id, dtype=prompt.dtype, device=prompt.device
         )
         age = torch.zeros_like(tentative)
+        old_confidence = torch.zeros_like(tentative, dtype=torch.float32)
         frozen = torch.zeros_like(tentative, dtype=torch.bool)
         schedule = [block_length // max_steps_per_block] * max_steps_per_block
         for i in range(block_length % max_steps_per_block):
@@ -46,7 +48,12 @@ def generate_pfd_block_diff(
             confidence, choice = logits.softmax(-1).max(-1)
             visible = tentative != mask_id
             old_logit = logits.gather(-1, tentative.clamp_max(mask_id - 1).unsqueeze(-1)).squeeze(-1)
-            revise = visible & ~frozen & ((logits.amax(-1) - old_logit) > edit_margin * age)
+            revise = (
+                visible
+                & ~frozen
+                & (old_confidence < threshold)
+                & (confidence > old_confidence + edit_margin)
+            )
             remaining = ~visible & ~frozen
             score = confidence.masked_fill(~remaining, -1)
             count = min(reveal_count, int(remaining.sum()))
@@ -54,6 +61,8 @@ def generate_pfd_block_diff(
             if count:
                 fill.scatter_(1, score.topk(count, dim=1).indices, True)
             tentative = torch.where(revise | fill, choice, tentative)
+            edits += int(revise.sum())
+            old_confidence = torch.where(revise | fill, confidence, old_confidence)
             age = torch.where(
                 tentative == mask_id,
                 0,
@@ -75,4 +84,4 @@ def generate_pfd_block_diff(
         x = torch.cat((x, tentative), dim=1)
         past = model(tentative, past_key_values=past, use_cache=True).past_key_values
         calls += 1
-    return x, calls
+    return x, calls, edits
