@@ -52,6 +52,8 @@ def decode(model, prompt, count, mode, threshold=0.55, use_cache=True, window_un
     total = 0
     while total < count:
         calls += 1
+        if calls > max(128, count * 16):
+            raise RuntimeError("pure diffusion failed to resolve a tentative window")
         if mode == "ar":
             emitted = ar(model, prefix, cache).argmax(-1)
         else:
@@ -109,6 +111,11 @@ def decode(model, prompt, count, mode, threshold=0.55, use_cache=True, window_un
                     if mode == "ratio":
                         ready &= torch.where(positions == 0, 1.0, conf).cumprod(1) >= threshold
                 k = 1 if mode == "single" else max(1, int(ready.long().cumprod(1).sum()))
+                # Never freeze an unresolved mask, even when the sampler has
+                # a forced-progress rule. A rejected first candidate needs
+                # another denoising pass instead of emitting <|pfd_mask|>.
+                if new[0, 0].item() == m:
+                    continue
                 k = min(k, count - total)
                 edits += int(revise.sum())
                 emitted = new[:, :k]
