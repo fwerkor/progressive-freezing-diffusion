@@ -1,0 +1,54 @@
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+from v1.fastdllm_pfd import generate_pfd_fastdllm
+
+
+class TracedModel:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, *, input_ids, use_cache, update_past_key_values,
+                 block_size, past_key_values=None):
+        self.calls.append((input_ids.clone(), past_key_values, update_past_key_values))
+        logits = torch.zeros((*input_ids.shape, 8))
+        logits[..., 2] = 10
+        cache = (past_key_values or 0) + input_ids.size(1)
+        return SimpleNamespace(logits=logits, past_key_values=cache)
+
+
+@pytest.mark.parametrize('prompt_length', [1, 3, 4, 5, 8])
+@pytest.mark.parametrize('count', [0, 1, 6])
+def test_exact_length_prompt_and_cache_alignment(prompt_length, count):
+    model = TracedModel()
+    prompt = torch.ones((1, prompt_length), dtype=torch.long)
+    out, calls = generate_pfd_fastdllm(model, prompt, max_new_tokens=count,
+                                       block_size=4, small_block_size=2, mask_id=7)
+    assert torch.equal(out[:, :prompt_length], prompt)
+    assert out[:, prompt_length:].tolist() == [[2] * count]
+    assert calls == len(model.calls)
+    if not count:
+        assert not model.calls
+        return
+    cache = 0
+    for tokens, incoming_cache, update in model.calls:
+        assert (incoming_cache or 0) == cache
+        if update:
+            assert not (tokens == 7).any()
+            cache += tokens.size(1)
+        else:
+            assert tokens.size(1) == 4
+    assert cache == (prompt_length + count - 1) // 4 * 4
+
+
+def test_boundary_guard_defers_second_slot_and_does_not_seed_block():
+    model = TracedModel()
+    prompt = torch.ones((1, 4), dtype=torch.long)
+    _, calls = generate_pfd_fastdllm(model, prompt, max_new_tokens=2,
+                                     block_size=4, small_block_size=2, mask_id=7,
+                                     guard_boundary=True)
+    assert calls == 3
+    assert model.calls[1][0].tolist() == [[7, 7, 7, 7]]
+    assert model.calls[2][0].tolist() == [[2, 7, 7, 7]]

@@ -21,10 +21,18 @@ def generate_pfd_fastdllm(
     threshold=0.9,
     max_steps=128,
     window_unique=False,
+    guard_boundary=False,
 ):
-    if max_new_tokens % block_size:
-        raise ValueError("max_new_tokens must be divisible by block_size")
+    if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
+        raise ValueError("input_ids must have shape [1, length>=1]")
+    if block_size < 1 or small_block_size < 1 or block_size % small_block_size:
+        raise ValueError("positive small_block_size must divide block_size")
+    if max_new_tokens < 0 or max_steps < 1:
+        raise ValueError("max_new_tokens must be nonnegative and max_steps positive")
+    if max_new_tokens == 0:
+        return input_ids, 0
     output = input_ids
+    target_length = input_ids.shape[1] + max_new_tokens
     aligned = input_ids[:, : input_ids.shape[1] // block_size * block_size]
     past = None
     if aligned.shape[1]:
@@ -33,52 +41,57 @@ def generate_pfd_fastdllm(
             block_size=block_size,
         ).past_key_values
     calls = int(aligned.shape[1] > 0)
-    for _ in range(max_new_tokens // block_size):
-        current_length = output.shape[1]
-        suffix_length = block_size - current_length % block_size
+    while output.shape[1] < target_length:
+        prefix_length = output.shape[1] % block_size
         block = torch.full(
-            (1, suffix_length), mask_id, dtype=torch.long, device=input_ids.device
+            (1, block_size), mask_id, dtype=input_ids.dtype, device=input_ids.device
         )
-        x_t = torch.cat((output, block), dim=1)
-        for sub in range(block_size // small_block_size):
-            begin = sub * small_block_size
-            end = min(begin + small_block_size, suffix_length)
-            if begin >= suffix_length:
-                break
+        if prefix_length:
+            block[:, :prefix_length] = output[:, -prefix_length:]
+        active_end = min(block_size, target_length - output.shape[1] + prefix_length)
+        for begin in range(0, active_end, small_block_size):
+            end = min(begin + small_block_size, active_end)
+            start = max(begin, prefix_length)
+            if start >= end:
+                continue
+            window = block[:, start:end]
             steps = 0
-            while (block[:, begin:end] == mask_id).any():
+            while (window == mask_id).any():
                 steps += 1
                 if steps > max_steps:
                     raise RuntimeError("PFD sub-block did not denoise")
                 calls += 1
                 logits = model(
-                    input_ids=x_t[:, -block_size:],
+                    input_ids=block,
                     use_cache=True,
                     past_key_values=past,
                     update_past_key_values=False,
+                    block_size=block_size,
                 ).logits
-                logits = torch.cat([logits[:, :1], logits[:, :-1]], dim=1)
-                start = -block_size + begin
-                stop = None if end == block_size else -block_size + end
-                logits = logits[:, start:stop]
+                logits = torch.cat([logits[:, :1], logits[:, :-1]], dim=1)[:, start:end]
+                logits[..., mask_id] = -torch.inf
                 confidence, choice = logits.softmax(-1).max(-1)
-                mask = block[:, begin:end] == mask_id
+                mask = window == mask_id
                 confidence = confidence.masked_fill(~mask, -1)
                 ready = confidence > threshold
                 if window_unique:
                     ready = unique_unmask(choice, confidence, mask, threshold)
-                elif not ready.any():
-                    ready[torch.arange(1, device=input_ids.device), confidence.argmax(-1)] = True
-                block[:, begin:end][ready] = choice[ready]
-                x_t[:, -suffix_length:] = block
-        result = model(
-            input_ids=x_t[:, -block_size:],
-            use_cache=True,
-            past_key_values=past,
-            update_past_key_values=True,
-            block_size=block_size,
-        )
-        past = result.past_key_values
-        output = x_t
-        calls += 1
+                else:
+                    ready.scatter_(1, confidence.argmax(-1, keepdim=True), True)
+                if guard_boundary and start == 0 and window.shape[1] > 1:
+                    # The shifted head shares row zero across positions zero
+                    # and one. Do not commit both from the same masked row.
+                    ready[:, 1] &= ~mask[:, 0]
+                    ready[:, 0] |= mask[:, 0]
+                window.copy_(torch.where(ready & mask, choice, window))
+        output = torch.cat((output, block[:, prefix_length:active_end]), dim=1)
+        if output.shape[1] < target_length:
+            past = model(
+                input_ids=block,
+                use_cache=True,
+                past_key_values=past,
+                update_past_key_values=True,
+                block_size=block_size,
+            ).past_key_values
+            calls += 1
     return output, calls
