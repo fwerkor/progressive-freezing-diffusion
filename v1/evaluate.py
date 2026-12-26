@@ -30,6 +30,7 @@ def main():
     p.add_argument("--width", type=int, default=8)
     p.add_argument("--floor", type=float, default=0.2)
     p.add_argument("--joint", type=float, default=0.2)
+    p.add_argument("--window-unique", action="store_true")
     p.add_argument("--seed", type=int, default=811)
     p.add_argument("--output", required=True)
     args = p.parse_args()
@@ -45,7 +46,13 @@ def main():
     records = []
     for prompt in prompts:
         started = time.perf_counter()
-        decoder = RollingDiffusion(model, width=args.width, floor=args.floor, joint=args.joint)
+        decoder = RollingDiffusion(
+            model,
+            width=args.width,
+            floor=args.floor,
+            joint=args.joint,
+            window_unique=args.window_unique,
+        )
         output = decoder.generate(prompt[None], args.output_tokens)
         completion = output[0, 64:].tolist()
         assert len(completion) == args.output_tokens
@@ -72,6 +79,7 @@ def main():
         "width": args.width,
         "floor": args.floor,
         "joint": args.joint,
+        "window_unique": args.window_unique,
         "pure_diffusion": True,
         "mean_repeat4": sum(r["repeat4"] for r in records) / args.n,
         "mean_nll": sum(r["nll"] for r in records) / args.n,

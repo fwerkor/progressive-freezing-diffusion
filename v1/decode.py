@@ -16,7 +16,7 @@ class DiffusionStats:
 class RollingDiffusion:
     """Iterative denoising only; this class has no AR generation or verifier."""
 
-    def __init__(self, model, width=8, floor=0.2, joint=0.2, edit_margin=0.15, shift=None, force_first=True, repeat_penalty=0.0):
+    def __init__(self, model, width=8, floor=0.2, joint=0.2, edit_margin=0.15, shift=None, force_first=True, repeat_penalty=0.0, window_unique=False):
         self.model = model
         self.width = width
         self.floor = floor
@@ -26,6 +26,7 @@ class RollingDiffusion:
         self.shift = bool(configured_shift if shift is None else shift)
         self.force_first = force_first
         self.repeat_penalty = repeat_penalty
+        self.window_unique = window_unique
         self.stats = DiffusionStats()
 
     def attention_bias(self, length, committed, device):
@@ -89,6 +90,18 @@ class RollingDiffusion:
             fill = (~visible) & ((confidence >= self.floor) | (self.force_first & (positions[None] == first)))
             update = (revise | fill) & (positions[None] >= first)
             new = torch.where(update, choice, current)
+            if self.window_unique:
+                # A repeated proposal in one denoising pass is not independent
+                # evidence. Keep only its leftmost *new* candidate and remask
+                # later duplicates for another denoising pass.
+                fresh = update & ~visible & (positions[None] >= first)
+                same_token = new[:, :, None] == new[:, None, :]
+                earlier = torch.ones(
+                    (new.shape[1], new.shape[1]), dtype=torch.bool, device=new.device
+                ).tril(-1)
+                earlier_fresh = fresh[:, None, :] & earlier[None]
+                duplicate = (same_token & earlier_fresh).any(-1)
+                new = torch.where(fresh & duplicate, mask_id, new)
             self.stats.edits += int(revise.sum())
             ages[:, positions] = torch.where(new == mask_id, 0, torch.where(new == current, ages[:, positions] + 1, 1))
             ids[:, positions] = new
