@@ -11,8 +11,9 @@ class WindowPlanner(nn.Module):
         super().__init__()
         self.width = width
         self.plan_dim = plan_dim
-        self.prefix = nn.Linear(hidden_size, plan_dim)
         self.query = nn.Parameter(torch.randn(width, plan_dim) * 0.02)
+        self.prefix = nn.Linear(hidden_size, plan_dim)
+        self.cross = nn.MultiheadAttention(plan_dim, 4, batch_first=True)
         self.blocks = nn.TransformerEncoder(
             nn.TransformerEncoderLayer(
                 plan_dim, nhead=4, dim_feedforward=plan_dim * 4,
@@ -21,7 +22,8 @@ class WindowPlanner(nn.Module):
         self.output = nn.Linear(plan_dim, hidden_size)
 
     def forward(self, prefix_hidden):
-        summary = self.prefix(prefix_hidden.mean(dim=1, keepdim=True))
+        summary = self.prefix(prefix_hidden)
         plan = self.query.unsqueeze(0).expand(prefix_hidden.shape[0], -1, -1)
-        plan = self.blocks(plan + summary)
+        plan, _ = self.cross(plan, summary, summary)
+        plan = self.blocks(plan)
         return self.output(plan)
