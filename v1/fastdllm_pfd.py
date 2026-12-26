@@ -30,6 +30,7 @@ def generate_pfd_fastdllm(
     prefix_commit=False,
     commit_threshold=None,
     return_stats=False,
+    tentative_reveal=True,
 ):
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
@@ -98,7 +99,8 @@ def generate_pfd_fastdllm(
                 ))
                 tentative = torch.zeros_like(mask)
                 best = confidence.masked_fill(~mask, -1).argmax(-1, keepdim=True)
-                tentative.scatter_(1, best, True)
+                if tentative_reveal:
+                    tentative.scatter_(1, best, True)
                 if window_unique:
                     ready &= unique_unmask(choice, confidence, mask, threshold)
                     tentative &= unique_unmask(choice, confidence, mask, threshold)
