@@ -72,6 +72,7 @@ def main():
                     tokens=len(generated), calls=calls, seconds=seconds,
                     repeat4=repeat4(generated),
                     sha256=hashlib.sha256(str(generated).encode()).hexdigest(),
+                    text=tokenizer.decode(generated, skip_special_tokens=True),
                 ))
         for mode in ['pfd', 'pfd-unique']:
             a = outputs['official'][0, x.shape[1]:]
@@ -88,7 +89,8 @@ def main():
         print(mode, 'seconds', statistics.median(r['seconds'] for r in rows),
               'tok/s', sum(r['tokens'] for r in rows) / sum(r['seconds'] for r in rows),
               'repeat4', statistics.mean(r['repeat4'] for r in rows),
-              'calls', statistics.mean(r['calls'] for r in rows if r['calls'] is not None))
+              'calls', statistics.mean([r['calls'] for r in rows if r['calls'] is not None])
+              if any(r['calls'] is not None for r in rows) else None)
 
 
 if __name__ == '__main__':

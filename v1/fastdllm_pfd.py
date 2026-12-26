@@ -51,6 +51,8 @@ def generate_pfd_fastdllm(
     if native_seed and aligned.shape[1] == input_ids.shape[1]:
         seed = initial.logits[:, -1:].argmax(-1)
         output = torch.cat((output, seed), dim=1)
+        if stop_token is not None and int(seed[0, 0]) == stop_token:
+            return output, calls
     while output.shape[1] < target_length:
         if stop_token is not None and stop_token in output[0, input_ids.shape[1]:]:
             break
@@ -124,6 +126,8 @@ def generate_pfd_fastdllm(
             if native_seed:
                 seed = complete.logits[:, -1:].argmax(-1)
                 output = torch.cat((output, seed), dim=1)
+                if stop_token is not None and int(seed[0, 0]) == stop_token:
+                    break
     if stop_token is not None:
         generated = output[0, input_ids.shape[1]:]
         matches = (generated == stop_token).nonzero()
