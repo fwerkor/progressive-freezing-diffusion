@@ -19,9 +19,27 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - The official Fast-dLLM generator has an additional block-boundary model-predicted seed and can stop early on EOS. PFD strict mode does not silently add that seed. Comparisons therefore report official-protocol and strict-pure-diffusion protocol separately.
 - After matching native seed, cache, shifted-logit, EOS, and block-count semantics, PFD reproduced the official generator token-for-token on all eight paired prompts. Three interleaved runs measured 90.04 tok/s officially and 93.46 tok/s for PFD, with 93.79 tok/s for window-unique. These small runtime differences are not the required 3x speedup.
 - On repetition-prone prompts and larger windows, window-unique corrected outputs such as `ten colors colors` to `ten colors` and improved list structure, at a measured throughput cost of roughly 4–8%. It can also remove user-requested repetitions, so it must remain a configurable sampler policy rather than an unconditional default.
+- A 300-step WikiText LoRA on native explicit trajectories did not improve generation. Full-weight and 0.1-weight duplicate-remasking variants still produced repetition on poetry; they are negative controls, not accepted PFD weights. Future trajectory training must use task-matched data and an original-loss control before scaling.
 
 ## Research implication
 
 PFD revisions must be evaluated on strong diffusion trajectories. Unrestricted revisions of visible candidates caused severe degradation. Disabling revision reproduced the Efficient-DLM baseline exactly. Therefore later PFD training must explicitly support tentative-token revision; a sampler-only claim is insufficient.
 
 The final target remains direct conversion of open AR models, with independent task-quality non-inferiority and >=3x end-to-end throughput. Strong diffusion models are controls and debugging aids, not substitutes for those deliverables.
+
+## Qwen4 resource audit
+
+Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
+text model, 256 experts and an official MTP module. The full BF16 repository is
+113.65 GB; the official text-only serving estimate is 72.7 GB on GPU plus host
+n-gram storage. Four idle RTX A6000 cards are available for research, but the
+installed NVIDIA driver is CUDA 12.2. A nightly vLLM build requiring CUDA 13 is
+therefore not usable; a local CUDA 12.4 llama.cpp build and official text-mode
+baseline are being prepared. MTP remains a reported strong baseline only.
+
+Qwen4 cannot reuse Fast-dLLM's Qwen2.5 attention patch unchanged. Its full
+attention layers include a sparse QSA indexer, while 30 of 40 layers are Gated
+DeltaNet linear attention with recurrent state. PFD training must define how
+noisy bidirectional blocks interact with both components and must freeze their
+cache/state only after block commitment. A generic bidirectional mask alone is
+not a valid Qwen4 PFD implementation.
