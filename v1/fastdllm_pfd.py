@@ -134,7 +134,9 @@ def generate_pfd_fastdllm(
             )
             past = complete.past_key_values
             calls += 1
-            if native_seed:
+            if native_seed and not (
+                official_blocks and output.shape[1] >= target_length
+            ):
                 seed = complete.logits[:, -1:].argmax(-1)
                 output = torch.cat((output, seed), dim=1)
                 if stop_token is not None and int(seed[0, 0]) == stop_token:
