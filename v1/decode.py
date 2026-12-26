@@ -110,7 +110,7 @@ class RollingDiffusion:
             # and receive another denoising pass with more clean context.
             joint = confidence
             valid = (new == choice) & (joint >= self.joint)
-            valid |= positions[None] == first
+            valid |= (positions[None] == first) & self.force_first
             advance = int(valid.long().cumprod(1).sum()) - int(self.shift)
             if advance == 0 and not self.force_first:
                 # Make progress by allowing one additional denoising pass;

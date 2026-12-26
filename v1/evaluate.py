@@ -31,6 +31,7 @@ def main():
     p.add_argument("--floor", type=float, default=0.2)
     p.add_argument("--joint", type=float, default=0.2)
     p.add_argument("--window-unique", action="store_true")
+    p.add_argument("--no-force-first", action="store_true")
     p.add_argument("--seed", type=int, default=811)
     p.add_argument("--output", required=True)
     args = p.parse_args()
@@ -52,9 +53,12 @@ def main():
             floor=args.floor,
             joint=args.joint,
             window_unique=args.window_unique,
+            force_first=not args.no_force_first,
         )
         output = decoder.generate(prompt[None], args.output_tokens)
         completion = output[0, 64:].tolist()
+        if model.config.mask_token_id in completion:
+            raise RuntimeError("pure diffusion returned an unfilled mask token")
         assert len(completion) == args.output_tokens
         assert (output[0, :64] == prompt).all()
         with torch.inference_mode():
@@ -80,6 +84,7 @@ def main():
         "floor": args.floor,
         "joint": args.joint,
         "window_unique": args.window_unique,
+        "force_first": not args.no_force_first,
         "pure_diffusion": True,
         "mean_repeat4": sum(r["repeat4"] for r in records) / args.n,
         "mean_nll": sum(r["nll"] for r in records) / args.n,
