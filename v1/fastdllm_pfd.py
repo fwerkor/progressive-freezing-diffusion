@@ -93,7 +93,7 @@ def generate_pfd_fastdllm(
                         replace_position=start,
                     ).logits
                 else:
-                    output = model(
+                    model_output = model(
                         input_ids=block,
                         use_cache=True,
                         past_key_values=past,
@@ -101,8 +101,8 @@ def generate_pfd_fastdllm(
                         block_size=block_size,
                         use_block_cache=use_block_cache,
                     )
-                    logits = output.logits
-                    block_past = output.block_past_key_values
+                    logits = model_output.logits
+                    block_past = model_output.block_past_key_values
                 if start == 0 and end > start:
                     # Official Fast-dLLM slices before shifting. At a window
                     # boundary, discard the preceding-window prediction and
