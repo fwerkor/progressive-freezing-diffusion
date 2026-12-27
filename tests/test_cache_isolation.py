@@ -11,6 +11,6 @@ def test_tentative_cache_does_not_modify_committed_cache():
     cache.update(key, value, 0)
     committed = clone_cache(cache)
     tentative = clone_cache(committed)
-    tentative[0][0].fill_(9)
-    tentative[0][1].fill_(8)
+    tentative.layers[0].keys.fill_(9)
+    tentative.layers[0].values.fill_(8)
     assert cache_max_difference(cache, committed) == 0
