@@ -30,6 +30,8 @@ def main():
         optimizer.zero_grad(set_to_none=True)
         logits = forward_two_layer(model.model, noisy, clean, model.config)
         target = clean[:, 4:]
+        assert not torch.equal(target, noisy[:, 4:])
+        assert torch.equal(target, clean[:, 4:])
         loss = torch.nn.functional.cross_entropy(
             logits[:, 3:7].float().reshape(-1, model.config.vocab_size), target.reshape(-1))
         loss.backward()

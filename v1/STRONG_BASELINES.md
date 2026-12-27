@@ -26,6 +26,34 @@ On one idle RTX A6000, batch one, BF16, greedy generation:
 - A separate clean-prefix natural-text pilot also failed to produce coherent multi-token commits. This eliminates chat-template mismatch as the sole explanation. At this stage, short AR-to-diffusion conversion is not a validated route to the final model; the remaining credible approach is to adapt a pretrained strong block-diffusion model with tightly controlled on-policy PFD scheduling.
 - On-policy adaptation showed that the first PFD step can advance 3–8 tokens, but subsequent draft-conditioned predictions repeat badly. A clean-commit recheck either rejected all advances or left the draft-contaminated trajectory unchanged. It is rejected: it does not solve the problem and risks becoming token-by-token verification. Multi-token commitment must be learned jointly in the native noisy-window trajectory.
 - Stable-prefix scheduling produced large numerical advances but the text remained repetitive. Prediction stability is not semantic correctness, so it is not accepted as a quality-preserving scheduler. Direct noisy-window LoRA also failed to repair the draft-conditioned trajectory. Sampler-only multi-token PFD is therefore rejected for the current pretrained model family.
+- Direct masked-suffix and joint-probability LoRA objectives did not improve the first eight direct predictions, which remained `They are they,,,,` with low confidence. The lightweight adaptation route is closed. A viable multi-token PFD model needs an explicit block-level joint predictor/planner or a substantially different full training objective, not another sampler rule or small adapter.
+- The first block-level planner prototype also failed to reduce loss or improve generation; it is not a validated solution. Remaining optimization work must preserve the native denoising trajectory exactly and reduce redundant window forwards rather than alter the model's conditioning distribution.
+- Reusing logits across sub-block updates is invalid because every unmask changes the conditioning state of all remaining positions. It is not implemented. Current strong-model efficiency is therefore limited by its native denoising trajectory, not by an obvious redundant-forward optimization.
+
+## Official conversion recipe versus early pilots
+
+Fast-dLLM v2's 1.5B recipe uses 6,000 steps, context length 2,048, batch 256,
+block size 32, learning rate 2e-5, 500 warmup steps and a LLaMA-Nemotron
+post-training subset. This is about 3.15B training tokens on 64 A100 GPUs.
+Early PFD pilots used short 128–256 token contexts and tiny effective batches;
+their negative results are not evidence against the official AR-to-diffusion
+conversion recipe. A Nemotron 2,048-token pilot with warmup and effective batch
+32 has now been started to evaluate the correct training distribution within
+the available A6000 budget. It is not claimed to be an exact full-recipe
+reproduction.
+
+## Data and prototype correctness audits
+
+Two implementation errors were caught before accepting any model result:
+
+- The Qwen4 tiny trainer initially used the mask ID as its target, producing an
+  invalid near-zero loss. It now supervises `clean[:, 4:]` and contains an
+  explicit target assertion and a clean-future leakage test. The earlier
+  near-zero-loss checkpoint is invalid and is not used.
+- Instruction preprocessing initially marked padding as supervised. This made
+  the loss fall while free generation collapsed. Padding is now excluded and
+  empty-response samples are skipped. The affected runs are negative controls,
+  not accepted PFD weights.
 
 ## Research implication
 
