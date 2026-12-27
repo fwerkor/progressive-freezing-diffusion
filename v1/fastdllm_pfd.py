@@ -50,6 +50,10 @@ def generate_pfd_fastdllm(
     if max_new_tokens == 0:
         return input_ids, 0
     output = input_ids
+
+    def finish(value, stats):
+        return (value, stats) if return_stats else (value, stats['calls'])
+
     target_length = input_ids.shape[1] + max_new_tokens
     if max_blocks is not None:
         first = min(block_size, (block_size - input_ids.shape[1] % block_size) % block_size)
@@ -70,7 +74,7 @@ def generate_pfd_fastdllm(
         seed = initial.logits[:, -1:].argmax(-1)
         output = torch.cat((output, seed), dim=1)
         if stop_token is not None and int(seed[0, 0]) == stop_token:
-            return output, calls
+            return finish(output, dict(calls=calls, advances=advances, reveals=reveals))
     while output.shape[1] < target_length:
         if stop_token is not None and stop_token in output[0, input_ids.shape[1]:]:
             break
@@ -280,7 +284,7 @@ def generate_pfd_fastdllm(
                         output = torch.cat(
                             (output, block[:, prefix_length:absolute + 1]), dim=1
                         )
-                        return output, calls
+                        return finish(output, dict(calls=calls, advances=advances, reveals=reveals))
         output = torch.cat((output, block[:, prefix_length:active_end]), dim=1)
         if stop_token is not None:
             generated = output[0, input_ids.shape[1]:]
