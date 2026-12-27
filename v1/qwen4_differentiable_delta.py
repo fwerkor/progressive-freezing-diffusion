@@ -9,7 +9,8 @@ from transformers.models.qwen4_moe.modeling_qwen4_moe import (
 )
 
 
-def delta_with_state(layer, hidden_states, initial_state=None, attention_mask=None):
+def delta_with_state(layer, hidden_states, initial_state=None, conv_prefix=None,
+                     attention_mask=None):
     """Return (output, new_state), keeping recurrent state in the autograd graph."""
     if attention_mask is not None:
         from transformers.models.qwen4_moe.modeling_qwen4_moe import apply_mask_to_padding_states
@@ -19,10 +20,16 @@ def delta_with_state(layer, hidden_states, initial_state=None, attention_mask=No
     z = layer.in_proj_z(hidden_states).reshape(batch_size, seq_len, -1, layer.head_v_dim)
     b = layer.in_proj_b(hidden_states)
     a = layer.in_proj_a(hidden_states)
+    if conv_prefix is not None:
+        # Carry the clean convolution context without sharing the recurrent SSM
+        # state. The prefix is a differentiable tensor, not an inference cache.
+        mixed_qkv = torch.cat((conv_prefix, mixed_qkv), dim=2)
     mixed_qkv = causal_conv1d_forward(
         layer.conv1d, mixed_qkv, None, layer.layer_idx,
         activation=layer.activation,
     ).transpose(1, 2)
+    if conv_prefix is not None:
+        mixed_qkv = mixed_qkv[:, -seq_len:]
     query, key, value = torch.split(
         mixed_qkv, [layer.key_dim, layer.key_dim, layer.value_dim], dim=-1)
     query = query.reshape(batch_size, seq_len, -1, layer.head_k_dim)
@@ -37,4 +44,4 @@ def delta_with_state(layer, hidden_states, initial_state=None, attention_mask=No
     )
     output = layer.norm(output.reshape(-1, layer.head_v_dim), z.reshape(-1, layer.head_v_dim))
     output = layer.out_proj(output.reshape(batch_size, seq_len, -1))
-    return output, new_state
+    return output, new_state, mixed_qkv.transpose(1, 2)
