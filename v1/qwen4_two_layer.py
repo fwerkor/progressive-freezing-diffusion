@@ -17,6 +17,8 @@ def forward_two_layer(model, noisy, clean, config, position_ids=None):
     layer = text.layers[0]
     hidden, hyper_input, injection = layer.attn_hyper_connection(hidden)
     # Clean prefix recurrent state is computed independently from the noisy
+    # current block. Its convolution context may be visible, but its SSM state
+    # is the only initial recurrent state allowed into the current block.
     # current block. The noisy previous block is never supplied.
     from v1.qwen4_differentiable_delta import delta_with_state
     clean_out, state = delta_with_state(layer.linear_attn, hidden[:, :4])

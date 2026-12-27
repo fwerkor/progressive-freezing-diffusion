@@ -27,3 +27,16 @@ def test_qwen4_noisy_prefix_does_not_condition_current_block():
         noisy[:, 2:4] = torch.randint(0, 4095, (1, 2), device='cuda')
         after = forward_two_layer(model.model, noisy, clean, model.config)
     assert torch.equal(before, after)
+
+
+def test_qwen4_current_uses_clean_ssm_not_noisy_ssm():
+    model = Qwen4TinyPFD(tiny_config()).cuda().eval()
+    model.install(8)
+    clean = torch.randint(0, 4095, (1, 8), device='cuda')
+    noisy = clean.clone()
+    noisy[:, 4:] = 151662
+    with torch.inference_mode():
+        before = forward_two_layer(model.model, noisy, clean, model.config)
+        clean[:, :4] = torch.randint(0, 4095, (1, 4), device='cuda')
+        after = forward_two_layer(model.model, noisy, clean, model.config)
+    assert not torch.equal(before, after)
