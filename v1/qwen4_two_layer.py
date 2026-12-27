@@ -26,10 +26,10 @@ def forward_two_layer(model, noisy, clean, config, position_ids=None):
         # in-place autograd mutation in the official recurrent cache.
         for cache_layer in cache.layers:
             if hasattr(cache_layer, 'recurrent_states'):
-                cache_layer.recurrent_states = [
-                    value.clone() if torch.is_tensor(value) else value
-                    for value in cache_layer.recurrent_states
-                ]
+                cache_layer.recurrent_states = {
+                    key: value.clone() if torch.is_tensor(value) else value
+                    for key, value in cache_layer.recurrent_states.items()
+                }
     current_out = layer.linear_attn(hidden[:, 4:8], cache=cache)
     clean_current_out = layer.linear_attn(hidden[:, 8:12], cache=cache)
     hidden = torch.cat((clean_out, current_out, clean_out, clean_current_out), dim=1)
