@@ -13,8 +13,11 @@ def denoise_conservative(model, block, past, mask_id, small_block_size=8,
     working = block.clone()
     block_past = None
     calls = 0
-    for start in range(0, active_end, small_block_size):
-        end = min(start + small_block_size, active_end)
+    for begin in range(0, active_end, small_block_size):
+        start = max(begin, prompt_length)
+        end = min(begin + small_block_size, active_end)
+        if start >= end:
+            continue
         window = working[:, start:end]
         steps = 0
         while (window == mask_id).any():
