@@ -104,6 +104,18 @@ def generate_pfd_fastdllm(
             output = torch.cat((output, result[:, prefix_length:]), dim=1)
             if stop_token is not None and stop_token in result[0, prefix_length:]:
                 break
+            if output.shape[1] < target_length:
+                complete = model(
+                    input_ids=result, use_cache=True, past_key_values=past,
+                    update_past_key_values=True, block_size=block_size,
+                )
+                past = complete.past_key_values
+                calls += 1
+                if native_seed:
+                    seed = complete.logits[:, -1:].argmax(-1)
+                    output = torch.cat((output, seed), dim=1)
+                    if stop_token is not None and int(seed[0, 0]) == stop_token:
+                        break
             continue
         if prefix_commit:
             active = block[:, prefix_length:active_end]
