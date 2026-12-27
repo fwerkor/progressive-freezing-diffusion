@@ -13,7 +13,8 @@ from v1.train_native_trajectory import native_loss
 
 def ordered_joint_loss(model, clean, masked, mask_id, weight=2.0):
     """Weight a contiguous masked suffix more strongly than isolated masks."""
-    packed, labels = explicit_packed(clean, masked, masked, mask_id=mask_id)
+    packed, labels = explicit_packed(
+        clean, masked[None], masked[None], mask_id=mask_id)
     out = model.model(input_ids=packed, labels=labels, use_cache=False)
     hidden = out.last_hidden_state[:, : packed.shape[1] // 2]
     logits = model.lm_head(hidden)
