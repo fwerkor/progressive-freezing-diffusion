@@ -39,8 +39,10 @@ def main():
         ids = (prompt_ids + response_ids)[: args.length]
         if len(ids) < args.length:
             ids += [tokenizer.pad_token_id] * (args.length - len(ids))
+        real_length = min(len(prompt_ids) + len(response_ids), args.length)
         supervised = [False] * min(len(prompt_ids), args.length)
-        supervised += [True] * (args.length - len(supervised))
+        supervised += [True] * max(0, real_length - len(supervised))
+        supervised += [False] * (args.length - len(supervised))
         packed.append(dict(ids=ids, supervised=supervised))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     torch.save(packed, args.output)
