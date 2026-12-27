@@ -36,6 +36,8 @@ def generate_pfd_fastdllm(
     stable_prefix=False,
     stability_age=2,
     trace_hook=None,
+    subblock_freeze=False,
+    consistency_threshold=0.8,
 ):
     if mask_id is None:
         mask_id = getattr(getattr(model, 'config', None), 'pfd_mask_token_id', 151665)
@@ -80,6 +82,29 @@ def generate_pfd_fastdllm(
             block[:, :prefix_length] = output[:, -prefix_length:]
         active_end = min(block_size, target_length - output.shape[1] + prefix_length)
         block_past = None
+        if subblock_freeze:
+            from v1.subblock_freeze import denoise_block_pfd
+            if native_seed and not prefix_length:
+                seed = model(
+                    input_ids=output, use_cache=True, past_key_values=past,
+                    update_past_key_values=False, block_size=block_size,
+                ).logits[:, -1:].argmax(-1)
+                output = torch.cat((output, seed), dim=1)
+                prefix_length += 1
+                block[:, :prefix_length] = output[:, -prefix_length:]
+            result, block_calls = denoise_block_pfd(
+                model, block, past, mask_id,
+                small_block_size=small_block_size,
+                consistency_threshold=consistency_threshold,
+                stability_age=stability_age, max_steps=max_steps,
+                stop_token=stop_token, prompt_length=prefix_length,
+                trace_hook=trace_hook,
+            )
+            calls += block_calls
+            output = torch.cat((output, result[:, prefix_length:]), dim=1)
+            if stop_token is not None and stop_token in result[0, prefix_length:]:
+                break
+            continue
         if prefix_commit:
             active = block[:, prefix_length:active_end]
             stable_age = torch.zeros_like(active)
