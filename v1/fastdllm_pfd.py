@@ -98,7 +98,7 @@ def generate_pfd_fastdllm(
                 consistency_threshold=consistency_threshold,
                 stability_age=stability_age, max_steps=max_steps,
                 stop_token=stop_token, prompt_length=prefix_length,
-                trace_hook=trace_hook,
+                active_end=active_end, trace_hook=trace_hook,
             )
             calls += block_calls
             output = torch.cat((output, result[:, prefix_length:]), dim=1)

@@ -7,7 +7,7 @@ import torch
 def denoise_block_pfd(model, block, past, mask_id, small_block_size=8,
                       threshold=0.9, consistency_threshold=0.8,
                       stability_age=2, max_steps=64, stop_token=None,
-                      prompt_length=0, trace_hook=None):
+                      prompt_length=0, active_end=None, trace_hook=None):
     """Run a native block trajectory with revisable tentative predictions.
 
     ``stable`` is the only non-revisable prefix. Other visible tokens are
@@ -21,6 +21,8 @@ def denoise_block_pfd(model, block, past, mask_id, small_block_size=8,
     age = torch.zeros_like(working)
     stable = torch.zeros_like(working, dtype=torch.bool)
     stable[:, :prompt_length] = True
+    active_end = block_size if active_end is None else active_end
+    stable[:, active_end:] = True
     calls = 0
     for step in range(max_steps):
         for start in range(0, block_size, small_block_size):
@@ -39,7 +41,8 @@ def denoise_block_pfd(model, block, past, mask_id, small_block_size=8,
             current_age = age[:, start:end]
             current_age = torch.where(same, current_age + 1, 0)
             current_age = torch.where(window == mask_id, 0, current_age)
-            generated = torch.arange(start, end, device=working.device)[None] >= prompt_length
+            generated = ((torch.arange(start, end, device=working.device)[None] >= prompt_length)
+                         & (torch.arange(start, end, device=working.device)[None] < active_end))
             stable_window = stable[:, start:end] | (
                 (current_age >= stability_age) & (confidence >= consistency_threshold)
                 & generated
