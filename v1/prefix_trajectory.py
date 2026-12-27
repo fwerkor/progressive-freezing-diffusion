@@ -26,7 +26,7 @@ prefix_proposals = prefix_step
 
 @torch.no_grad()
 def collect_prefix_state(model, clean, mask_id, steps=1, commit_threshold=0.5,
-                         tentative_reveal=True, *, prompt_length):
+                         tentative_reveal=True, *, prompt_length, past_key_values=None):
     """Collect the state seen after exactly ``steps`` decoder transitions."""
     if clean.ndim != 2 or clean.shape[0] != 1 or not 0 < prompt_length < clean.shape[1]:
         raise ValueError('expected one block with a nonempty prompt and suffix')
@@ -40,9 +40,11 @@ def collect_prefix_state(model, clean, mask_id, steps=1, commit_threshold=0.5,
     trace = []
     try:
         for _ in range(steps):
-            logits = model(input_ids=noisy, use_cache=True, past_key_values=None,
-                           update_past_key_values=False, block_size=clean.shape[1]).logits
-            logits = logits[:, prompt_length - 1:-1]
+            logits = model(
+                input_ids=noisy, use_cache=True, past_key_values=past_key_values,
+                update_past_key_values=False, block_size=clean.shape[1]).logits
+            logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
+            logits = logits[:, prompt_length:]
             updated, advance, masked = prefix_proposals(
                 active, logits, mask_id, commit_threshold, tentative_reveal)
             active.copy_(updated)
