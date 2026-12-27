@@ -11,8 +11,9 @@ from transformers import AutoModelForCausalLM
 def same_position_loss(model, clean, masked, mask_id):
     noisy = clean.clone()
     noisy[masked] = mask_id
-    out = model.model(input_ids=noisy, labels=clean, use_cache=False)
-    logits = model.lm_head(out.last_hidden_state)
+    packed = torch.cat((noisy, clean), dim=1)
+    out = model.model(input_ids=packed, labels=clean, use_cache=False)
+    logits = model.lm_head(out.last_hidden_state[:, :clean.shape[1]])
     labels = clean.clone()
     labels[~masked] = -100
     return torch.nn.functional.cross_entropy(
