@@ -52,6 +52,9 @@ def denoise_block_pfd(model, block, past, mask_id, small_block_size=8,
             prefix = stable_window.long().cumprod(1).bool()
             stable[:, start:end] = prefix
             age[:, start:end] = current_age
+            changed = (window != mask_id) & (choice != window) & ~stable[:, start:end]
+            window = torch.where(changed, mask_id, window)
+            working[:, start:end] = window
             unresolved = window == mask_id
             ready = unresolved & (confidence >= threshold) & ~stable[:, start:end]
             tentative = ready.clone()
