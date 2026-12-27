@@ -44,7 +44,7 @@ def sparse_attention_forward(attention, hidden_states, position_embeddings,
         scale=attention.scaling,
     )
     output = output.transpose(1, 2).contiguous()
-    output = attention.o_proj(output.reshape(*hidden_states.shape[:-1], -1))
+    output = attention.o_proj(output.reshape(hidden_states.shape[0], output.shape[1], -1))
     if committed_output is not None:
         full = committed_output.clone()
         full[:, query_mask[0]] = output.reshape(1, int(query_mask.sum()), -1)
