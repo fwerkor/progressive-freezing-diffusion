@@ -120,6 +120,13 @@ tokens exactly after correcting nonzero-boundary shifted-logit slicing. This is
 the required baseline for progressive-freezing experiments. Earlier whole-block
 forward/prototype outputs are not treated as native-cache equivalence results.
 
+After fixing current-state cache selection and prompt offsets, the conservative
+PFD path matches the native decoder token-for-token, output lengths and forward
+counts on five 128-token prompts. This is a valid equivalence baseline, not a
+speedup. Increasing the sub-block from 8 to 16 or 32 reduced calls from 73 to
+66 or 62 on a colors prompt, but changed the generated color order/content, so
+those faster configurations are not accepted as quality-preserving PFD.
+
 A single-block overfitting diagnostic exposed a decisive boundary: masking all
 32 tokens stalled at about 16% accuracy, whereas retaining one clean block-start
 token and masking the remaining 31 tokens reached 100% accuracy in 100 steps.
