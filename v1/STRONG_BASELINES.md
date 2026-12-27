@@ -82,6 +82,12 @@ further. It is retained as a negative conversion control, not a release
 candidate. The next experiment must train on model-generated native noisy
 trajectories, rather than continue scaling this direct conversion unchanged.
 
+The first 20-step noisy-prefix smoke on the strong Fast-dLLM control produced
+real advances of 3–8 tokens in some initial passes, but later text became
+repetitive. This is a mechanism signal only, not a quality improvement. Future
+on-policy work must measure trajectory correctness and prevent reinforcing
+incorrect high-confidence prefixes before increasing the training budget.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
