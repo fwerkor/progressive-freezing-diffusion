@@ -90,7 +90,9 @@ def main():
             clean = ids[start:start + args.length][None].cuda()
             supervised = torch.arange(args.length, device='cuda') >= block
         if args.native_mask or torch.rand((), device=clean.device) >= args.progressive_probability:
-            mask = (torch.rand((args.length // block, block), device=clean.device) < 0.5).reshape(-1)
+            count = (args.length + block - 1) // block
+            probability = torch.rand(count, device=clean.device) * 0.999 + 0.001
+            mask = (torch.rand((count, block), device=clean.device) < probability[:, None]).reshape(-1)[:args.length]
             mask &= supervised
         else:
             mask = progressive_mask(args.length, block, supervised, step / args.steps, clean.device)
