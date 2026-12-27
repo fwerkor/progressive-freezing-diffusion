@@ -49,7 +49,10 @@ def main():
         model.train(was_training)
         # The teacher is a diffusion trajectory, not an AR model. Learn its
         # final native block from a less-denoised input state.
+        was_training = model.training
+        model.eval()
         out = model.model(input_ids=noisy, use_cache=False)
+        model.train(was_training)
         logits = model.lm_head(out.last_hidden_state)
         labels = teacher.clone()
         labels[:, :-args.window + 1] = -100
