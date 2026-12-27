@@ -39,6 +39,8 @@ def main():
     p.add_argument('--save-every', type=int, default=500)
     p.add_argument('--accumulate', type=int, default=1)
     p.add_argument('--warmup', type=int, default=0)
+    p.add_argument('--mask-id', type=int, default=151665,
+                   help='must match the mask token used during decoding')
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -62,6 +64,8 @@ def main():
         checkpoint = torch.load(args.resume, weights_only=True)
         model.load_state_dict(checkpoint['model'])
         optimizer.load_state_dict(checkpoint['optimizer'])
+        if 'scheduler' in checkpoint:
+            scheduler.load_state_dict(checkpoint['scheduler'])
         start_step = checkpoint['step']
         print(json.dumps(dict(resume=str(args.resume), step=start_step)), flush=True)
     block = model.model.bd_size
@@ -80,10 +84,15 @@ def main():
             mask &= supervised
         else:
             mask = progressive_mask(args.length, block, supervised, step / args.steps, clean.device)
-        packed, labels = explicit_packed(clean, mask[None], supervised[None])
+        if not supervised.any():
+            continue
+        packed, labels = explicit_packed(
+            clean, mask[None], supervised[None], mask_id=args.mask_id)
         if (step - 1) % args.accumulate == 0:
             optimizer.zero_grad(set_to_none=True)
         loss, _ = native_loss(model, packed, labels)
+        if not torch.isfinite(loss):
+            raise FloatingPointError(f'non-finite diffusion loss at step {step}')
         (loss / args.accumulate).backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
         if step % args.accumulate == 0:
@@ -98,7 +107,8 @@ def main():
         if step % args.save_every == 0 and step != args.steps:
             checkpoint = args.output.with_suffix(f'.checkpoint-{step}.pt')
             torch.save(dict(step=step, model=model.state_dict(),
-                            optimizer=optimizer.state_dict()), checkpoint)
+                            optimizer=optimizer.state_dict(),
+                            scheduler=scheduler.state_dict()), checkpoint)
             # Keep only the two newest resumable states. Final model artifacts
             # are saved separately and are never deleted by this rotation.
             previous = args.output.with_suffix(f'.checkpoint-{step - 2 * args.save_every}.pt')

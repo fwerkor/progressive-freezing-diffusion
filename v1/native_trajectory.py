@@ -3,7 +3,7 @@
 import torch
 
 
-def explicit_packed(clean, masked, supervised):
+def explicit_packed(clean, masked, supervised, mask_id=151665):
     """Construct native noisy/clean streams without resampling the mask.
 
     masked marks positions hidden in the primary view. supervised marks the
@@ -11,13 +11,13 @@ def explicit_packed(clean, masked, supervised):
     complementary subset of the supervised region.
     """
     primary = clean.clone()
-    primary[masked & supervised] = 151665
+    primary[masked & supervised] = mask_id
     complement = clean.clone()
-    complement[(~masked) & supervised] = 151665
+    complement[(~masked) & supervised] = mask_id
     noisy = torch.cat((primary, complement), dim=0)
     packed = torch.cat((noisy, clean.repeat(2, 1)), dim=1)
     labels = clean.repeat(2, 1).clone()
-    labels[noisy != 151665] = -100
+    labels[noisy != mask_id] = -100
     return packed, labels
 
 

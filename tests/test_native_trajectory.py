@@ -22,3 +22,12 @@ def test_duplicate_predictions_are_remasked_per_block():
     # Shifted predictions are [7, 7, 7, 8], so only the leftmost 7 remains.
     assert actual.tolist() == [[7, 151665, 151665, 8]]
     assert removed.tolist() == [[False, True, True, False]]
+
+
+def test_explicit_packed_uses_the_same_mask_id_for_labels():
+    clean = torch.tensor([[10, 11, 12]])
+    packed, labels = explicit_packed(clean, torch.tensor([[True, False, True]]),
+                                     torch.tensor([[True, True, True]]), mask_id=151662)
+    assert (packed[:, :3] == 151662).sum() == 2
+    assert labels[0, 0] == 10 and labels[0, 2] == 12
+    assert labels[0, 1] == -100
