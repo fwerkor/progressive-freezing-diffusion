@@ -36,6 +36,8 @@ def main():
     p.add_argument('--native-mask', action='store_true')
     p.add_argument('--progressive-probability', type=float, default=1.0)
     p.add_argument('--resume', type=Path)
+    p.add_argument('--reset-scheduler', action='store_true',
+                   help='start the requested warmup/lr schedule when branching from a checkpoint')
     p.add_argument('--save-every', type=int, default=500)
     p.add_argument('--accumulate', type=int, default=1)
     p.add_argument('--warmup', type=int, default=0)
@@ -66,9 +68,14 @@ def main():
         checkpoint = torch.load(args.resume, weights_only=True)
         model.load_state_dict(checkpoint['model'])
         optimizer.load_state_dict(checkpoint['optimizer'])
-        if 'scheduler' in checkpoint:
+        if 'scheduler' in checkpoint and not args.reset_scheduler:
             scheduler.load_state_dict(checkpoint['scheduler'])
         start_step = checkpoint['step']
+        if start_step >= args.steps:
+            raise ValueError(
+                f'resume step {start_step} >= total steps {args.steps}; '
+                'use a larger --steps value for continuation'
+            )
         print(json.dumps(dict(resume=str(args.resume), step=start_step)), flush=True)
     block = model.model.bd_size
     for step, start in enumerate(starts.tolist(), 1):
