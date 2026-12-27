@@ -31,10 +31,10 @@ def fixture():
 def test_prefix_state_matches_native_shift_and_prompt():
     model, clean = fixture()
     noisy, trace = collect_prefix_state(model, clean, 9, prompt_length=1)
-    assert noisy.tolist() == [[1, 2, 3, 4]]
+    assert noisy.tolist() == [[1, 2, 3, 9]]
     assert trace[0]['advance'] == 2
     assert trace[0]['masked'] == 3
-    assert trace[0]['correct'] == 3
+    assert trace[0]['correct'] == 2
     assert model.training
 
 

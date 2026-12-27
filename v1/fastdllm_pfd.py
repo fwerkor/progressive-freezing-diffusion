@@ -112,7 +112,13 @@ def generate_pfd_fastdllm(
                 if window_unique:
                     ready &= unique_unmask(choice, confidence, mask, threshold)
                     tentative &= unique_unmask(choice, confidence, mask, threshold)
-                updated = torch.where(ready | tentative, choice, active)
+                    updated = torch.where(ready | tentative, choice, active)
+                else:
+                    updated, _, _ = prefix_step(
+                        active, logits, mask_id,
+                        threshold if commit_threshold is None else commit_threshold,
+                        tentative_reveal,
+                    )
                 if stable_prefix:
                     # Reveal candidates using the native trajectory, but only
                     # commit a contiguous prefix after its predictions remain
