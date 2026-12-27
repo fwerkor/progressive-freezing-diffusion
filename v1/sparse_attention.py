@@ -33,6 +33,9 @@ def sparse_attention_forward(attention, hidden_states, position_embeddings,
     if past_key_value is not None and len(past_key_value) > attention.layer_idx:
         key = torch.cat((past_key_value[attention.layer_idx][0], key), dim=-2)
         value = torch.cat((past_key_value[attention.layer_idx][1], value), dim=-2)
+    if attention.num_key_value_groups != 1:
+        key = key.repeat_interleave(attention.num_key_value_groups, dim=1)
+        value = value.repeat_interleave(attention.num_key_value_groups, dim=1)
     # Only unresolved queries are evaluated. The KV context remains complete.
     query = query[:, :, query_mask[0]]
     output = torch.nn.functional.scaled_dot_product_attention(
