@@ -97,7 +97,7 @@ def generate_pfd_fastdllm(
                 small_block_size=small_block_size,
                 consistency_threshold=consistency_threshold,
                 stability_age=stability_age, max_steps=max_steps,
-                stop_token=stop_token, prompt_length=prefix_length,
+                prompt_length=prefix_length,
                 active_end=active_end, trace_hook=trace_hook,
             )
             calls += block_calls
