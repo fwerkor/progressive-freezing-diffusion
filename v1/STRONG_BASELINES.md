@@ -110,6 +110,11 @@ Thus draft conditioning is not established as the sole root cause, and the
 next objective must address joint prediction itself rather than merely sample
 more noisy prefixes.
 
+An ordered masked-suffix loss with stronger weights on later positions was
+also tested for 20 steps. It preserved ordinary generation but did not improve
+prefix generation. Empty-mask samples are now skipped. Neither this objective
+nor the aligned-prefix smoke is accepted as a solution.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
