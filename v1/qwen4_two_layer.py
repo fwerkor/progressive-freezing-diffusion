@@ -31,6 +31,12 @@ def forward_two_layer(model, noisy, clean, config, position_ids=None):
                     for key, value in cache_layer.recurrent_states.items()
                 }
     current_out = layer.linear_attn(hidden[:, 4:8], cache=cache)
+    for cache_layer in cache.layers:
+        if hasattr(cache_layer, 'recurrent_states'):
+            cache_layer.recurrent_states = {
+                key: value.clone() if torch.is_tensor(value) else value
+                for key, value in cache_layer.recurrent_states.items()
+            }
     clean_current_out = layer.linear_attn(hidden[:, 8:12], cache=cache)
     hidden = torch.cat((clean_out, current_out, clean_out, clean_current_out), dim=1)
     hidden = hyper_input + (hidden.unsqueeze(-2) * injection.unsqueeze(-1)).flatten(-2)
