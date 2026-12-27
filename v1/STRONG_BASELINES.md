@@ -75,6 +75,13 @@ no real advances and produced worse text. Clean-prefix curriculum alone is
 therefore not sufficient; future training must include model-generated noisy
 prefix trajectories without introducing an AR verifier.
 
+The full 24,000-step native continuation also did not pass the generation gate:
+ordinary diffusion output remained repetitive on colors and poetry, while
+continuous-prefix mode made no meaningful multi-token advances and degraded
+further. It is retained as a negative conversion control, not a release
+candidate. The next experiment must train on model-generated native noisy
+trajectories, rather than continue scaling this direct conversion unchanged.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
