@@ -56,7 +56,7 @@ def collect_prefix_state(model, clean, mask_id, steps=1, commit_threshold=0.5,
             trace.append(dict(
                 advance=advance,
                 masked=masked, revealed=int(visible.sum()),
-                correct=int(((active == clean[:, prompt_length:]) & visible).sum()),
+                correct=int(((active == clean[:, prompt_length:active_end]) & visible).sum()),
             ))
             if visible.all():
                 break
