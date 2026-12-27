@@ -42,7 +42,7 @@ def main():
         noisy = clean.clone()
         noisy[masked[None]] = args.mask_id
         packed = torch.cat((noisy, clean), dim=1)
-        labels = clean.repeat(2, 1).clone()
+        labels = clean.clone()
         labels[:, :clean.shape[1] - args.window + 1] = -100
         optimizer.zero_grad(set_to_none=True)
         loss, logits = native_loss(model, packed, labels)
