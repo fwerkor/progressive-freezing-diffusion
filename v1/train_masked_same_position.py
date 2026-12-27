@@ -11,7 +11,7 @@ from transformers import AutoModelForCausalLM
 def same_position_loss(model, clean, masked, mask_id):
     noisy = clean.clone()
     noisy[masked] = mask_id
-    out = model.model(input_ids=noisy, use_cache=False)
+    out = model.model(input_ids=noisy, labels=clean, use_cache=False)
     logits = model.lm_head(out.last_hidden_state)
     labels = clean.clone()
     labels[~masked] = -100
