@@ -28,6 +28,8 @@ def main():
     p.add_argument('--lr', type=float, default=1e-6)
     p.add_argument('--mask-id', type=int, default=151665)
     p.add_argument('--log-every', type=int, default=20)
+    p.add_argument('--fixed-mask', type=int, default=None,
+                   help='if set, always mask this many suffix tokens after the seed')
     args = p.parse_args()
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
@@ -45,7 +47,11 @@ def main():
         block = clean[:, start - prefix:start - prefix + args.block]
         if block.shape[1] != args.block:
             continue
-        masked = seeded_mask(args.block, prefix, args.block)
+        if args.fixed_mask is not None:
+            masked = torch.zeros(args.block, dtype=torch.bool, device='cuda')
+            masked[-args.fixed_mask:] = True
+        else:
+            masked = seeded_mask(args.block, prefix, args.block)
         if not masked.any():
             continue
         packed, labels = explicit_packed(
