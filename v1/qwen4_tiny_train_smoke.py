@@ -5,6 +5,7 @@ import json
 import torch
 
 from v1.qwen4_tiny_pfd import Qwen4TinyPFD, tiny_config
+from v1.qwen4_two_layer import forward_two_layer
 
 
 def main():
@@ -17,9 +18,9 @@ def main():
         noisy = clean.clone()
         noisy[:, 2:6] = 4095
         optimizer.zero_grad(set_to_none=True)
-        logits = model(noisy, clean)
+        logits = forward_two_layer(model.model, noisy, clean, model.config)
         # Native causal next-token objective on the noisy stream only.
-        target = torch.cat((noisy, clean), dim=1)[:, 1:]
+        target = noisy[:, 1:]
         loss = torch.nn.functional.cross_entropy(
             logits[:, :-1].float().reshape(-1, 4096), target.reshape(-1))
         loss.backward()
