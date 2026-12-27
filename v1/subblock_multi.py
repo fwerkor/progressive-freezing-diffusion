@@ -54,10 +54,13 @@ def denoise_multi(model, block, past, mask_id, small_block_size=8,
                 best = confidence.masked_fill(~masked, -1).argmax(-1, keepdim=True)
                 ready.scatter_(1, best, True)
             if max_reveal is not None:
-                # Keep only a contiguous prefix of high-confidence candidates.
-                allowed = int(ready.long().cumprod(1).sum())
-                if allowed > max_reveal:
-                    ready[:, max_reveal:] = False
+                if max_reveal < 1:
+                    raise ValueError('max_reveal must be positive')
+                allowed = min(max_reveal, int(ready.sum()))
+                best = confidence.masked_fill(~ready, -1).topk(allowed, dim=1).indices
+                limited = torch.zeros_like(ready)
+                limited.scatter_(1, best, True)
+                ready = limited
             window.copy_(torch.where(ready, choice, window))
             if trace_hook is not None:
                 trace_hook(dict(start=start, steps=steps, ready=ready.clone(),
