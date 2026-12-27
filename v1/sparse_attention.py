@@ -7,7 +7,8 @@ from transformers.models.qwen2.modeling_qwen2 import apply_rotary_pos_emb
 
 def sparse_attention_forward(attention, hidden_states, position_embeddings,
                              past_key_value=None, block_past_key_values=None,
-                             replace_position=0, query_mask=None):
+                             replace_position=0, query_mask=None,
+                             committed_output=None):
     """Compute attention only for unresolved queries, reusing committed KV.
 
     This is a numerical prototype for a single Fast-dLLM attention layer. It
@@ -42,4 +43,9 @@ def sparse_attention_forward(attention, hidden_states, position_embeddings,
         query, key, value, is_causal=False,
         scale=attention.scaling,
     )
-    return output.transpose(1, 2).contiguous()
+    output = output.transpose(1, 2).contiguous()
+    if committed_output is not None:
+        full = committed_output.clone()
+        full[:, query_mask[0]] = output.reshape(1, int(query_mask.sum()), -1)
+        return full
+    return output
