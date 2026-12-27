@@ -55,7 +55,7 @@ def tiny_config():
     config.num_hidden_layers = 2
     config.layer_types = ['linear_attention', 'indexed_attention']
     config.ple_layer_ids = []
-    config.vocab_size = 4096
+    config.vocab_size = 151936
     config.num_experts = 16
     config.num_experts_per_tok = 2
     return config
