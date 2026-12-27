@@ -11,7 +11,10 @@ from v1.subblock_conservative import denoise_conservative
 
 
 def make_window(row, block_size, window, context, mask_id, device):
+    ids = torch.as_tensor(row['ids'])
     supervised = torch.as_tensor(row['supervised'], dtype=torch.bool)
+    if ids.ndim != 1 or supervised.shape != ids.shape:
+        raise ValueError('window ids and supervision must be aligned 1-D tensors')
     indices = supervised.nonzero().flatten()
     if not len(indices):
         return None
