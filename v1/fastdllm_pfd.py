@@ -17,7 +17,7 @@ def generate_pfd_fastdllm(
     max_new_tokens=128,
     block_size=32,
     small_block_size=8,
-    mask_id=151665,
+    mask_id=None,
     threshold=0.9,
     max_steps=128,
     window_unique=False,
@@ -35,6 +35,8 @@ def generate_pfd_fastdllm(
     stable_prefix=False,
     stability_age=2,
 ):
+    if mask_id is None:
+        mask_id = getattr(getattr(model, 'config', None), 'pfd_mask_token_id', 151665)
     if input_ids.ndim != 2 or input_ids.shape[0] != 1 or not input_ids.shape[1]:
         raise ValueError("input_ids must have shape [1, length>=1]")
     if block_size < 1 or small_block_size < 1 or block_size % small_block_size:

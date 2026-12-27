@@ -40,6 +40,8 @@ def main():
     }
     config.layer_types = ['full_attention'] * ar_config.num_hidden_layers
     config.bd_size = 32
+    config.pfd_mask_token_id = AutoTokenizer.from_pretrained(
+        args.ar, local_files_only=True).convert_tokens_to_ids(args.mask_token)
     config.conplemenrary_mask = True
     config.torch_dtype = 'bfloat16'
     config.transformers_version = '4.53.1'
@@ -52,6 +54,7 @@ def main():
     if missing or unexpected:
         raise RuntimeError(f'AR conversion mismatch: missing={missing}, unexpected={unexpected}')
     tokenizer = AutoTokenizer.from_pretrained(args.ar, local_files_only=True)
+    config.pfd_mask_token_id = tokenizer.convert_tokens_to_ids(args.mask_token)
     if args.mask_token not in tokenizer.get_vocab():
         raise ValueError('AR tokenizer lacks the requested PFD mask token; extend it explicitly')
     tokenizer.save_pretrained(args.output)
