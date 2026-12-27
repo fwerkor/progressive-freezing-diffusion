@@ -88,6 +88,13 @@ repetitive. This is a mechanism signal only, not a quality improvement. Future
 on-policy work must measure trajectory correctness and prevent reinforcing
 incorrect high-confidence prefixes before increasing the training budget.
 
+After separating noisy-prefix context from masked-suffix supervision, the
+short smoke still produced real initial advances of 3–8 tokens followed by
+repetition. This rules out a simple supervision-mask bookkeeping fix. The
+remaining failure is the draft-conditioned trajectory: incorrect prefixes are
+locked in, and the model has not learned reliable revision/rejection. The
+prototype remains a negative result and is not used as a PFD-v1 candidate.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
