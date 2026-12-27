@@ -16,7 +16,7 @@ def main():
     for step in range(1, 21):
         clean = torch.randint(0, 4095, (1, 8), device='cuda')
         noisy = clean.clone()
-        noisy[:, 2:6] = 4095
+        noisy[:, 2:6] = 151662
         optimizer.zero_grad(set_to_none=True)
         logits = forward_two_layer(model.model, noisy, clean, model.config)
         # Native causal next-token objective on the noisy stream only.

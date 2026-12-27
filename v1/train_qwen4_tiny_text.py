@@ -26,7 +26,7 @@ def main():
         start = int(torch.randint(ids.numel() - 8 + 1, ()))
         clean = ids[start:start + 8][None].cuda()
         noisy = clean.clone()
-        noisy[:, 4:] = 4095
+        noisy[:, 4:] = 151662
         optimizer.zero_grad(set_to_none=True)
         logits = forward_two_layer(model.model, noisy, clean, model.config)
         target = clean[:, 4:]
