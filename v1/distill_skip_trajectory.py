@@ -21,6 +21,7 @@ def main():
     p.add_argument('--lr', type=float, default=1e-6)
     p.add_argument('--mask-id', type=int, default=151665)
     p.add_argument('--log-every', type=int, default=100)
+    p.add_argument('--max-reveal', type=int, default=4)
     args = p.parse_args()
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
@@ -49,7 +50,8 @@ def main():
                 teacher_model, noisy, None, args.mask_id,
                 small_block_size=args.window,
                 prompt_length=clean.shape[1] - args.window + 1,
-                active_end=clean.shape[1], threshold=.9, max_steps=32)
+                active_end=clean.shape[1], threshold=.9, max_steps=32,
+                max_reveal=args.max_reveal)
         was_training = model.training
         model.eval()
         out = model.model(input_ids=noisy, use_cache=False)
