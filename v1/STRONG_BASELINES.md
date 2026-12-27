@@ -68,6 +68,13 @@ Fast-dLLM control also scored poorly on that deliberately unmatched probe.
 The longer native-recipe run is therefore treated as an experiment in progress,
 not as evidence that PFD-v1 has met quality or throughput requirements.
 
+The 16,000-step native run showed a partial quality recovery in ordinary
+generation, but the 2,000-step mixed native/progressive-prefix continuation did
+not improve continuous-prefix commitment. The prefix sampler still made almost
+no real advances and produced worse text. Clean-prefix curriculum alone is
+therefore not sufficient; future training must include model-generated noisy
+prefix trajectories without introducing an AR verifier.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
