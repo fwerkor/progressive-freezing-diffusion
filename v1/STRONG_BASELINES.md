@@ -95,6 +95,12 @@ remaining failure is the draft-conditioned trajectory: incorrect prefixes are
 locked in, and the model has not learned reliable revision/rejection. The
 prototype remains a negative result and is not used as a PFD-v1 candidate.
 
+A 20-step revision-trajectory smoke also failed to improve the subsequent
+repetition. Short on-policy prefix/revision variants are therefore not a
+validated solution. The remaining research question is a block-level joint
+objective and/or a trained tentative-state revision distribution, not another
+small sampler or prefix-mask tweak.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
