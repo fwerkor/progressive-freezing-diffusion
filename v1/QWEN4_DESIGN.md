@@ -38,3 +38,17 @@ separate committed-state/tentative-block interface; their tentative state is
 discarded on revision and merged only at commitment. Until those two interfaces
 are implemented and tested, Qwen4 training must not be started by simply
 reusing the Qwen2.5 Fast-dLLM model class.
+
+Linear attention itself is not made bidirectional. Its recurrent update remains
+causal inside a tentative block, but the whole tentative representation can be
+revised and discarded before commitment. Claiming bidirectional Gated DeltaNet
+would be a different architecture and would need a separate AR-conversion
+training study. Full-attention blocks may be bidirectional; linear-attention
+blocks use isolated tentative recurrent state instead.
+
+The first two-layer packed prototype exposed a real violation: changing a noisy
+token in block 1 changed block 2 outputs, although block 2 should condition on
+the clean block 1. Packed full-sequence execution is therefore not sufficient
+for Qwen4 linear attention. Training must execute linear-attention blocks
+separately with clean-prefix recurrent state and an isolated tentative block;
+full-sequence packed execution is reserved for the QSA/full-attention path.
