@@ -23,6 +23,7 @@ def test_prefix_state_matches_native_shift_and_prompt():
     model.logits[0, 0, 2] = 20.0
     model.logits[0, 1, 3] = 20.0
     model.logits[0, 2, 4] = 20.0
+    model.logits[0, 3, 5] = -1.0
     clean = torch.tensor([[1, 2, 3, 4]])
     noisy, trace = collect_prefix_state(
         model, clean, 9, prompt_length=1)
