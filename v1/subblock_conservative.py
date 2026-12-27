@@ -25,7 +25,7 @@ def denoise_conservative(model, block, past, mask_id, small_block_size=8,
             if steps > max_steps:
                 raise RuntimeError('conservative sub-block did not converge')
             calls += 1
-            cached = block_past is not None and block[0, start] != mask_id
+            cached = block_past is not None and working[0, start] != mask_id
             if cached:
                 logits = model(
                     input_ids=window, use_cache=True, past_key_values=past,
