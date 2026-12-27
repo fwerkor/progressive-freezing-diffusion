@@ -17,7 +17,7 @@ def make_window(row, block_size, window, context, mask_id, device):
         return None
     start = max(0, (int(indices[0]) + window - 2) // window * window) + 1
     end = start + window - 1
-    if end > len(supervised) or not supervised[start:end].all():
+    if end > len(supervised) or not supervised[torch.arange(start, end)].all():
         return None
     block_start = start // block_size * block_size
     begin = max(0, block_start - context // block_size * block_size)
