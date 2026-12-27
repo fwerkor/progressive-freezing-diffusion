@@ -27,11 +27,23 @@ def test_prefix_state_matches_native_shift_and_prompt():
     clean = torch.tensor([[1, 2, 3, 4]])
     noisy, trace = collect_prefix_state(
         model, clean, 9, prompt_length=1)
-    assert noisy.tolist() == [[1, 2, 3, 9]]
+    assert noisy.tolist() == [[1, 2, 3, 5]]
     assert trace[0]['advance'] == 2
     assert trace[0]['masked'] == 3
     assert trace[0]['correct'] == 2
     assert model.training
+
+
+def test_low_confidence_tail_remains_masked_without_tentative_reveal():
+    model = BlockModel(torch.full((1, 4, 10), -20.0))
+    model.logits[0, 0, 2] = 20.0
+    model.logits[0, 1, 3] = 20.0
+    model.logits[0, 2, 4] = 20.0
+    clean = torch.tensor([[1, 2, 3, 4]])
+    noisy, trace = collect_prefix_state(
+        model, clean, 9, prompt_length=1, tentative_reveal=False)
+    assert noisy.tolist() == [[1, 2, 3, 9]]
+    assert trace[0]['advance'] == 2
 
 
 def test_commit_counter_does_not_count_tentative_reveal():
