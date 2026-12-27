@@ -16,7 +16,11 @@ class RecurrentBlockState:
 
     def commit(self):
         if self.tentative is not None:
-            self.committed = self.tentative
+            import torch
+            self.committed = (
+                self.tentative.clone() if torch.is_tensor(self.tentative)
+                else self.tentative
+            )
             self.tentative = None
         return self.committed
 
