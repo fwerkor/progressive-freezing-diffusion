@@ -37,6 +37,8 @@ def main():
     p.add_argument('--progressive-probability', type=float, default=1.0)
     p.add_argument('--resume', type=Path)
     p.add_argument('--save-every', type=int, default=500)
+    p.add_argument('--accumulate', type=int, default=1)
+    p.add_argument('--warmup', type=int, default=0)
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -52,6 +54,9 @@ def main():
     starts = torch.randint(len(ids) - (1 if rows is not None else args.length) + 1,
                            (args.steps,), generator=torch.Generator().manual_seed(args.seed))
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(
+        optimizer, lambda step: min(1.0, (step + 1) / max(1, args.warmup))
+        if args.warmup and step < args.warmup else 1.0)
     start_step = 0
     if args.resume and args.resume.exists():
         checkpoint = torch.load(args.resume, weights_only=True)
@@ -76,13 +81,17 @@ def main():
         else:
             mask = progressive_mask(args.length, block, supervised, step / args.steps, clean.device)
         packed, labels = explicit_packed(clean, mask[None], supervised[None])
-        optimizer.zero_grad(set_to_none=True)
+        if (step - 1) % args.accumulate == 0:
+            optimizer.zero_grad(set_to_none=True)
         loss, _ = native_loss(model, packed, labels)
-        loss.backward()
+        (loss / args.accumulate).backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
-        optimizer.step()
+        if step % args.accumulate == 0:
+            optimizer.step()
+            scheduler.step()
         if step == 1 or step % args.log_every == 0 or step == args.steps:
             print(json.dumps(dict(step=step, loss=loss.item(), grad=norm.item(),
+                                  lr=optimizer.param_groups[0]['lr'],
                                   revealed=int((~mask & supervised).sum()),
                                   supervised=int(supervised.sum()),
                                   memory_gib=torch.cuda.max_memory_allocated()/2**30)), flush=True)
