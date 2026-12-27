@@ -57,8 +57,9 @@ def denoise_block_pfd(model, block, past, mask_id, small_block_size=8,
             if trace_hook is not None:
                 trace_hook(dict(step=step, start=start, stable=stable[:, start:end].clone(),
                                 tentative=tentative.clone(), age=current_age.clone()))
-        if stop_token is not None and stable.any():
+        if stop_token is not None and stable[:, prompt_length:].any():
             positions = (working == stop_token) & stable
+            positions[:, :prompt_length] = False
             if positions.any():
                 # An EOS is effective only inside the stable prefix; tentative
                 # EOS predictions cannot terminate generation.
