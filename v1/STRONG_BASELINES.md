@@ -127,6 +127,12 @@ speedup. Increasing the sub-block from 8 to 16 or 32 reduced calls from 73 to
 66 or 62 on a colors prompt, but changed the generated color order/content, so
 those faster configurations are not accepted as quality-preserving PFD.
 
+Joint-prediction experiments use a separate held-out protocol: valid full
+8-token windows, frozen native diffusion teacher, seven masked positions, and
+reported token accuracy, exact-window accuracy and correct-prefix length. A
+recent smoke established 33.9% held-out token accuracy but zero exact windows,
+showing why per-token scores alone cannot justify multi-token commitment.
+
 A single-block overfitting diagnostic exposed a decisive boundary: masking all
 32 tokens stalled at about 16% accuracy, whereas retaining one clean block-start
 token and masking the remaining 31 tokens reached 100% accuracy in 100 steps.
