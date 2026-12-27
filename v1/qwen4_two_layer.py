@@ -18,17 +18,10 @@ def forward_two_layer(model, noisy, clean, config, position_ids=None):
     hidden, hyper_input, injection = layer.attn_hyper_connection(hidden)
     # Clean prefix recurrent state is computed independently from the noisy
     # current block. The noisy previous block is never supplied.
-    from transformers.cache_utils import DynamicCache
-    cache = DynamicCache(config=config)
-    for cache_layer in cache.layers:
-        if hasattr(cache_layer, 'activate_past_recording'):
-            cache_layer.activate_past_recording()
-    with torch.no_grad():
-        clean_out = layer.linear_attn(hidden[:, :4], cache=cache)
-        # The smoke path uses an inference-style state snapshot to avoid
-        # in-place autograd mutation in the official recurrent cache.
-    current_out = layer.linear_attn(hidden[:, 4:8], cache=cache)
-    clean_current_out = layer.linear_attn(hidden[:, 8:12], cache=cache)
+    from v1.qwen4_differentiable_delta import delta_with_state
+    clean_out, state = delta_with_state(layer.linear_attn, hidden[:, :4])
+    current_out, _ = delta_with_state(layer.linear_attn, hidden[:, 4:8], state)
+    clean_current_out, _ = delta_with_state(layer.linear_attn, hidden[:, 8:12], state)
     hidden = torch.cat((clean_out, current_out, clean_out, clean_current_out), dim=1)
     hidden = hyper_input + (hidden.unsqueeze(-2) * injection.unsqueeze(-1)).flatten(-2)
     hidden, hyper_input, injection = layer.mlp_hyper_connection(hidden)
