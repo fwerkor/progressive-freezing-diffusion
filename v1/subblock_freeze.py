@@ -49,10 +49,13 @@ def denoise_block_pfd(model, block, past, mask_id, small_block_size=8,
             prefix = stable_window.long().cumprod(1).bool()
             stable[:, start:end] = prefix
             age[:, start:end] = current_age
-            best = confidence.masked_fill(window == stable[:, start:end], -1).argmax(-1, keepdim=True)
-            tentative = torch.zeros_like(window, dtype=torch.bool)
-            tentative.scatter_(1, best, True)
-            tentative &= ~stable[:, start:end]
+            unresolved = window == mask_id
+            ready = unresolved & (confidence >= threshold) & ~stable[:, start:end]
+            tentative = ready.clone()
+            if not tentative.any():
+                best = confidence.masked_fill(~unresolved | stable[:, start:end], -1).argmax(-1, keepdim=True)
+                tentative.scatter_(1, best, True)
+                tentative &= unresolved & ~stable[:, start:end]
             window.copy_(torch.where(tentative, choice, window))
             if trace_hook is not None:
                 trace_hook(dict(step=step, start=start, stable=stable[:, start:end].clone(),
