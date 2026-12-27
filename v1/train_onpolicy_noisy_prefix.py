@@ -60,8 +60,13 @@ def main():
         supervised = (noisy == args.mask_id)
         if not supervised.any():
             continue
+        assert int(supervised.sum()) < args.block or step % 4 == 0
+        # The primary stream retains the model-generated prefix. Only its
+        # remaining masked suffix is supervised; the prefix is context.
+        primary = noisy.clone()
         packed, labels = explicit_packed(
             clean, supervised, supervised, mask_id=args.mask_id)
+        packed[:1, :args.block] = primary
         optimizer.zero_grad(set_to_none=True)
         loss, _ = native_loss(model, packed, labels)
         loss.backward()
