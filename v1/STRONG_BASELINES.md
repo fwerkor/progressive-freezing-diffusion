@@ -61,6 +61,13 @@ PFD revisions must be evaluated on strong diffusion trajectories. Unrestricted r
 
 The final target remains direct conversion of open AR models, with independent task-quality non-inferiority and >=3x end-to-end throughput. Strong diffusion models are controls and debugging aids, not substitutes for those deliverables.
 
+The 6,000-step direct Qwen2.5 conversion still produced severe repetition, and
+the 10,000-step checkpoint also failed a short free-generation check. A
+single manually masked continuation probe is not conclusive: the strong
+Fast-dLLM control also scored poorly on that deliberately unmatched probe.
+The longer native-recipe run is therefore treated as an experiment in progress,
+not as evidence that PFD-v1 has met quality or throughput requirements.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
