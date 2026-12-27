@@ -78,6 +78,12 @@ noisy bidirectional blocks interact with both components and must freeze their
 cache/state only after block commitment. A generic bidirectional mask alone is
 not a valid Qwen4 PFD implementation.
 
+The Qwen4 segmented prototype now also carries clean convolution context into
+the current block, in addition to the clean SSM state. Noisy-prefix recurrent
+state is not reused. This is a correctness requirement for hybrid models, not a
+quality or throughput result; numerical equivalence still needs to be checked
+on the research GPU when it is available.
+
 The complete BF16 repository was downloaded and converted to a reusable
 text-only checkpoint (`assets/Qwen4-35B-A3B-text`, about 104 GB including the
 n-gram embedding). The PLE embedding is assembled from 128 shards. Official MTP
