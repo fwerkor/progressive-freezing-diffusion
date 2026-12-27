@@ -115,6 +115,19 @@ also tested for 20 steps. It preserved ordinary generation but did not improve
 prefix generation. Empty-mask samples are now skipped. Neither this objective
 nor the aligned-prefix smoke is accepted as a solution.
 
+The native cached sub-block prototype now matches the official first-block
+tokens exactly after correcting nonzero-boundary shifted-logit slicing. This is
+the required baseline for progressive-freezing experiments. Earlier whole-block
+forward/prototype outputs are not treated as native-cache equivalence results.
+
+A single-block overfitting diagnostic exposed a decisive boundary: masking all
+32 tokens stalled at about 16% accuracy, whereas retaining one clean block-start
+token and masking the remaining 31 tokens reached 100% accuracy in 100 steps.
+Masking 4 or 8 tokens also reached 100%. This indicates that the all-mask input
+lacks the block-start conditioning present during native generation. Training
+must preserve that seed token and supervise the suffix; the earlier all-mask
+probes are not evidence that the full joint task is intrinsically unlearnable.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
