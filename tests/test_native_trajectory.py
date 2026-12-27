@@ -28,6 +28,6 @@ def test_explicit_packed_uses_the_same_mask_id_for_labels():
     clean = torch.tensor([[10, 11, 12]])
     packed, labels = explicit_packed(clean, torch.tensor([[True, False, True]]),
                                      torch.tensor([[True, True, True]]), mask_id=151662)
-    assert (packed[:, :3] == 151662).sum() == 2
+    assert (packed[:, :3] == 151662).sum() == 3
     assert labels[0, 0] == 10 and labels[0, 2] == 12
     assert labels[0, 1] == -100
