@@ -27,7 +27,7 @@ def ordered_joint_loss(model, clean, masked, mask_id, weight=2.0):
     positions = torch.arange(masked.numel(), device=masked.device)
     # Later positions in a masked suffix are exactly the failure mode of
     # multi-token prefix proposals. No clean target is used by the sampler.
-    order = positions[None, :] / max(1, masked.numel() - 1)
+    order = positions[None, 1:] / max(1, masked.numel() - 1)
     weights = 1.0 + weight * order
     return (losses * weights * valid).sum() / (weights * valid).sum().clamp_min(1)
 
