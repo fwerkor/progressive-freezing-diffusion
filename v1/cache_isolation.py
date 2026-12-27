@@ -1,0 +1,25 @@
+"""Copy Fast-dLLM dynamic KV caches for tentative diffusion revisions."""
+
+import torch
+
+
+def clone_cache(cache):
+    """Clone a DynamicCache without sharing mutable KV tensors."""
+    if cache is None:
+        return None
+    from transformers.cache_utils import DynamicCache
+    clone = DynamicCache()
+    for index, (keys, values) in enumerate(cache):
+        clone.update(keys.clone(), values.clone(), index)
+    return clone
+
+
+def cache_max_difference(first, second):
+    """Return the largest tensor difference between two caches."""
+    if first is None or second is None:
+        return 0.0 if first is second else float('inf')
+    differences = []
+    for (ak, av), (bk, bv) in zip(first, second):
+        differences.extend([(ak - bk).abs().max().item(),
+                            (av - bv).abs().max().item()])
+    return max(differences, default=0.0)
