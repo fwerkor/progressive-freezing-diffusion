@@ -20,7 +20,15 @@ def forward_two_layer(model, noisy, clean, config, position_ids=None):
     # current block. The noisy previous block is never supplied.
     from transformers.cache_utils import DynamicCache
     cache = DynamicCache(config=config)
-    clean_out = layer.linear_attn(hidden[:, :4], cache=cache)
+    with torch.no_grad():
+        clean_out = layer.linear_attn(hidden[:, :4], cache=cache)
+        # The smoke path uses an inference-style state snapshot to avoid
+        # in-place autograd mutation in the official recurrent cache.
+        for cache_layer in cache.layers:
+            if hasattr(cache_layer, 'recurrent_states'):
+                cache_layer.recurrent_states = [
+                    value.clone() for value in cache_layer.recurrent_states
+                ]
     current_out = layer.linear_attn(hidden[:, 4:8], cache=cache)
     clean_current_out = layer.linear_attn(hidden[:, 8:12], cache=cache)
     hidden = torch.cat((clean_out, current_out, clean_out, clean_current_out), dim=1)
