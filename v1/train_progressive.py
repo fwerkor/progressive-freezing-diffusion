@@ -37,7 +37,7 @@ def main():
     p.add_argument('--progressive-probability', type=float, default=1.0)
     p.add_argument('--resume', type=Path)
     p.add_argument('--reset-scheduler', action='store_true',
-                   help='start the requested warmup/lr schedule when branching from a checkpoint')
+                   help='start a fresh optimizer and lr schedule when branching from a checkpoint')
     p.add_argument('--save-every', type=int, default=500)
     p.add_argument('--accumulate', type=int, default=1)
     p.add_argument('--warmup', type=int, default=0)
@@ -67,7 +67,8 @@ def main():
     if args.resume and args.resume.exists():
         checkpoint = torch.load(args.resume, weights_only=True)
         model.load_state_dict(checkpoint['model'])
-        optimizer.load_state_dict(checkpoint['optimizer'])
+        if not args.reset_scheduler:
+            optimizer.load_state_dict(checkpoint['optimizer'])
         if 'scheduler' in checkpoint and not args.reset_scheduler:
             scheduler.load_state_dict(checkpoint['scheduler'])
         start_step = checkpoint['step']

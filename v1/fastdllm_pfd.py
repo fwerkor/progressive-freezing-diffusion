@@ -7,6 +7,7 @@ pure diffusion pass. No AR target or verifier is used.
 
 import torch
 
+from v1.prefix_trajectory import prefix_step
 from v1.window_unique import unique_unmask
 
 

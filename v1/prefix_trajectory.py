@@ -17,7 +17,8 @@ def prefix_step(noisy, logits, mask_id, commit_threshold=0.5,
         best = confidence.masked_fill(~masked, -1).argmax(-1, keepdim=True)
         tentative.scatter_(1, best, True)
         tentative &= masked
-    return confidence, choice, masked, ready, tentative
+    return torch.where(ready | tentative, choice, noisy), \
+        int(ready.long().cumprod(1).sum()), int(masked.sum())
 
 
 prefix_proposals = prefix_step
@@ -42,12 +43,12 @@ def collect_prefix_state(model, clean, mask_id, steps=1, commit_threshold=0.5,
             logits = model(input_ids=noisy, use_cache=True, past_key_values=None,
                            update_past_key_values=False, block_size=clean.shape[1]).logits
             logits = logits[:, prompt_length - 1:-1]
-            _, choice, masked, ready, tentative = prefix_proposals(
+            updated, advance, masked = prefix_proposals(
                 active, logits, mask_id, commit_threshold, tentative_reveal)
-            active.copy_(torch.where(ready | tentative, choice, active))
+            active.copy_(updated)
             visible = active != mask_id
             trace.append(dict(
-                advance=int(ready.long().cumprod(1).sum()),
+                advance=advance,
                 masked=int(masked.sum()), revealed=int(visible.sum()),
                 correct=int(((active == clean[:, prompt_length:]) & visible).sum()),
             ))
