@@ -101,6 +101,15 @@ validated solution. The remaining research question is a block-level joint
 objective and/or a trained tentative-state revision distribution, not another
 small sampler or prefix-mask tweak.
 
+The decoder-aligned trajectory collector was verified token-for-token against
+the real non-32-aligned prefix decoder, including cache, native shift and
+active-block boundaries. A 20-step training smoke using these exact states did
+not improve prefix generation. A single clean/noisy-prefix comparison was not
+diagnostic: both conditions scored zero on the sampled full-block continuation.
+Thus draft conditioning is not established as the sole root cause, and the
+next objective must address joint prediction itself rather than merely sample
+more noisy prefixes.
+
 ## Qwen4 resource audit
 
 Qwen4-35B-A3B is a multimodal MoE with a 40-layer hybrid linear/full-attention
