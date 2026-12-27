@@ -35,6 +35,7 @@ def generate_pfd_fastdllm(
     clean_commit=False,
     stable_prefix=False,
     stability_age=2,
+    trace_hook=None,
 ):
     if mask_id is None:
         mask_id = getattr(getattr(model, 'config', None), 'pfd_mask_token_id', 151665)
@@ -157,6 +158,8 @@ def generate_pfd_fastdllm(
                     advance = int((check_choice[:, :advance] == active[:, :advance]).long().cumprod(1).sum())
                 advances.append(advance)
                 reveals.append(int((ready | tentative).sum()))
+                if trace_hook is not None:
+                    trace_hook(updated.clone(), advance)
                 active = updated
             block[:, prefix_length:active_end] = active
         else:
