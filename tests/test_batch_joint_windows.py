@@ -4,8 +4,9 @@ from v1.train_batch_joint import make_window
 
 
 def test_window_requires_supervised_target_span():
-    row = dict(ids=list(range(40)), supervised=[True] * 16 + [False] * 24)
+    row = dict(ids=list(range(16)), supervised=[True] * 16)
     assert make_window(row, 32, 8, 64, 151665, 'cpu') is None
+    row = dict(ids=list(range(40)), supervised=[True] * 16 + [False] * 24)
     row['supervised'] = [True] * 40
     noisy, start, first, last = make_window(row, 32, 8, 64, 151665, 'cpu')
     assert start == 0 and first == 1 and last == 8
