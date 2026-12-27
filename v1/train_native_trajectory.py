@@ -38,6 +38,7 @@ def main():
     p.add_argument('--length', type=int, default=128)
     p.add_argument('--every', type=int, default=4)
     p.add_argument('--trajectory-weight', type=float, default=1.0)
+    p.add_argument('--mask-id', type=int, default=151665)
     p.add_argument('--instruction-data', action='store_true')
     args = p.parse_args()
     torch.manual_seed(args.seed)
@@ -68,7 +69,8 @@ def main():
         mask = torch.rand((args.length // block, block), device='cuda') < 0.5
         mask = mask.reshape(1, args.length)
         mask &= current_supervised
-        packed, labels = explicit_packed(clean, mask, current_supervised)
+        packed, labels = explicit_packed(
+            clean, mask, current_supervised, mask_id=args.mask_id)
         optimizer.zero_grad(set_to_none=True)
         loss, logits = native_loss(model, packed, labels)
         extra = torch.zeros((), device='cuda')
@@ -77,12 +79,12 @@ def main():
             with torch.no_grad():
                 primary = packed[:1, :args.length]
                 updated, duplicate = remask_duplicate_predictions(
-                    primary, logits[:1], 151665, block)
+                    primary, logits[:1], args.mask_id, block)
                 # The on-policy state is supervised on every currently masked
                 # position; visible candidates remain unlabelled.
-                updated_mask = updated == 151665
+                updated_mask = updated == args.mask_id
                 updated_packed, updated_labels = explicit_packed(
-                    clean, updated_mask, current_supervised)
+                    clean, updated_mask, current_supervised, mask_id=args.mask_id)
             extra, _ = native_loss(model, updated_packed, updated_labels)
             duplicates = int(duplicate.sum())
         total = loss + args.trajectory_weight * extra
