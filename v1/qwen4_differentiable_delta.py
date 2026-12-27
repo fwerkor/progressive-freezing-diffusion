@@ -17,6 +17,7 @@ def delta_with_state(layer, hidden_states, initial_state=None, conv_prefix=None,
         hidden_states = apply_mask_to_padding_states(hidden_states, attention_mask)
     batch_size, seq_len, _ = hidden_states.shape
     mixed_qkv = layer.in_proj_qkv(hidden_states).transpose(1, 2)
+    raw_conv_input = mixed_qkv
     z = layer.in_proj_z(hidden_states).reshape(batch_size, seq_len, -1, layer.head_v_dim)
     b = layer.in_proj_b(hidden_states)
     a = layer.in_proj_a(hidden_states)
@@ -44,4 +45,4 @@ def delta_with_state(layer, hidden_states, initial_state=None, conv_prefix=None,
     )
     output = layer.norm(output.reshape(-1, layer.head_v_dim), z.reshape(-1, layer.head_v_dim))
     output = layer.out_proj(output.reshape(batch_size, seq_len, -1))
-    return output, new_state, mixed_qkv.transpose(1, 2)
+    return output, new_state, raw_conv_input
