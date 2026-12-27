@@ -9,8 +9,8 @@ def clone_cache(cache):
         return None
     from transformers.cache_utils import DynamicCache
     clone = DynamicCache()
-    for index, (keys, values) in enumerate(cache):
-        clone.update(keys.clone(), values.clone(), index)
+    for index, layer in enumerate(cache.layers):
+        clone.update(layer.keys.clone(), layer.values.clone(), index)
     return clone
 
 
@@ -19,7 +19,8 @@ def cache_max_difference(first, second):
     if first is None or second is None:
         return 0.0 if first is second else float('inf')
     differences = []
-    for (ak, av), (bk, bv) in zip(first, second):
+    for first_layer, second_layer in zip(first.layers, second.layers):
+        ak, av, bk, bv = first_layer.keys, first_layer.values, second_layer.keys, second_layer.values
         differences.extend([(ak - bk).abs().max().item(),
                             (av - bv).abs().max().item()])
     return max(differences, default=0.0)
