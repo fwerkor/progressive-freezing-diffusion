@@ -39,8 +39,10 @@ def denoise_block_cached(model, block, past, mask_id, small_block_size=8,
                 block_past = output.block_past_key_values
             if cached:
                 logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
-            else:
+            elif start == 0:
                 logits = torch.cat((logits[:, :1], logits[:, start:end - 1]), dim=1)
+            else:
+                logits = logits[:, start - 1:end - 1]
             confidence, choice = logits.softmax(-1).max(-1)
             masked = window == mask_id
             best = confidence.masked_fill(~masked, -1).argmax(-1, keepdim=True)
