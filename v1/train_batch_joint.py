@@ -25,7 +25,12 @@ def main():
     args = p.parse_args()
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
-        torch_dtype=torch.bfloat16).cuda().train()
+        torch_dtype=torch.bfloat16).cuda().eval()
+    teacher_model = AutoModelForCausalLM.from_pretrained(
+        args.model, trust_remote_code=True, local_files_only=True,
+        torch_dtype=torch.bfloat16).cuda().eval()
+    for parameter in teacher_model.parameters():
+        parameter.requires_grad_(False)
     rows = torch.load(args.train, weights_only=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     for step in range(1, args.steps + 1):
@@ -38,13 +43,17 @@ def main():
                 continue
             start = int(supervised.nonzero()[0])
             block_start = start - start % args.window
+            if start < args.window - 1:
+                continue
             begin = max(0, block_start - args.context)
             clean = ids[begin:block_start + args.window][None]
+            if clean.shape[1] < args.window:
+                continue
             noisy = clean.clone()
             noisy[:, -args.window + 1:] = args.mask_id
             with torch.no_grad():
                 teacher, _, _ = denoise_conservative(
-                    model, noisy, None, args.mask_id,
+                    teacher_model, noisy, None, args.mask_id,
                     small_block_size=args.window,
                     prompt_length=clean.shape[1] - args.window + 1,
                     active_end=clean.shape[1], max_steps=32)
@@ -67,7 +76,7 @@ def main():
         model.train(was_training)
         logits = model.lm_head(out.last_hidden_state)
         labels = teacher_batch.clone()
-        labels[:, :-args.window + 1] = -100
+        labels[:, :labels.shape[1] - args.window + 1] = -100
         loss = torch.nn.functional.cross_entropy(
             logits[:, :-1].float().flatten(0, 1), labels[:, 1:].flatten(),
             ignore_index=-100)
