@@ -12,6 +12,8 @@ from v1.train_native_trajectory import native_loss
 
 def make_noisy_prefix_state(model, clean, block_size, mask_id, reveals):
     """Produce an on-policy prefix state from pure diffusion predictions."""
+    was_training = model.training
+    model.eval()
     noisy = clean.clone()
     noisy[:, block_size:] = mask_id
     for _ in range(reveals):
@@ -29,6 +31,7 @@ def make_noisy_prefix_state(model, clean, block_size, mask_id, reveals):
         noisy = torch.where(ready, choice, noisy)
         if not ready.any():
             break
+    model.train(was_training)
     return noisy
 
 
