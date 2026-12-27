@@ -2,6 +2,8 @@
 
 import torch
 
+from v1.cache_isolation import clone_cache
+
 
 @torch.no_grad()
 def denoise_block_cached(model, block, past, mask_id, small_block_size=8,
@@ -19,6 +21,7 @@ def denoise_block_cached(model, block, past, mask_id, small_block_size=8,
     stable[:, active_end:] = True
     ages = torch.zeros_like(working)
     block_past = None
+    committed_past = None
     calls = 0
     for step in range(max_steps):
         changed = False
@@ -32,18 +35,21 @@ def denoise_block_cached(model, block, past, mask_id, small_block_size=8,
             calls += 1
             cached = block_past is not None and block[0, start] != mask_id
             if cached:
+                tentative_past = clone_cache(committed_past)
                 logits = model(
                     input_ids=window, use_cache=True, past_key_values=past,
                     update_past_key_values=False, use_block_cache=True,
-                    block_past_key_values=block_past, replace_position=start,
+                    block_past_key_values=tentative_past, replace_position=start,
                 ).logits
             else:
+                tentative_past = clone_cache(committed_past)
                 output = model(
                     input_ids=working, use_cache=True, past_key_values=past,
                     update_past_key_values=False, use_block_cache=True,
+                    block_past_key_values=tentative_past,
                 )
                 logits = output.logits
-                block_past = output.block_past_key_values
+                tentative_past = output.block_past_key_values
             if cached:
                 logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
             elif start == 0:
@@ -79,6 +85,8 @@ def denoise_block_cached(model, block, past, mask_id, small_block_size=8,
                 ready.scatter_(1, best, True)
                 window.copy_(torch.where(ready, choice, window))
                 changed = True
+                if not (window == mask_id).any():
+                    committed_past = tentative_past
             if trace_hook is not None:
                 trace_hook(dict(step=step, start=start, cached=cached,
                                 stable=stable[:, start:end].clone(),
