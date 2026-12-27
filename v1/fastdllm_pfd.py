@@ -83,7 +83,7 @@ def generate_pfd_fastdllm(
         active_end = min(block_size, target_length - output.shape[1] + prefix_length)
         block_past = None
         if subblock_freeze:
-            from v1.subblock_freeze import denoise_block_pfd
+            from v1.subblock_cached import denoise_block_cached as denoise_block_pfd
             if native_seed and not prefix_length:
                 seed = model(
                     input_ids=output, use_cache=True, past_key_values=past,
@@ -92,7 +92,7 @@ def generate_pfd_fastdllm(
                 output = torch.cat((output, seed), dim=1)
                 prefix_length += 1
                 block[:, :prefix_length] = output[:, -prefix_length:]
-            result, block_calls = denoise_block_pfd(
+            result, block_calls, block_past = denoise_block_pfd(
                 model, block, past, mask_id,
                 small_block_size=small_block_size,
                 consistency_threshold=consistency_threshold,
