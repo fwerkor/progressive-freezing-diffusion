@@ -29,9 +29,9 @@ def main():
         noisy[:, 4:] = 4095
         optimizer.zero_grad(set_to_none=True)
         logits = forward_two_layer(model.model, noisy, clean, model.config)
-        target = noisy[:, 5:]
+        target = clean[:, 4:]
         loss = torch.nn.functional.cross_entropy(
-            logits[:, 4:7].float().reshape(-1, model.config.vocab_size), target.reshape(-1))
+            logits[:, 3:7].float().reshape(-1, model.config.vocab_size), target.reshape(-1))
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
         optimizer.step()
