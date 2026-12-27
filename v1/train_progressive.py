@@ -39,13 +39,15 @@ def main():
     p.add_argument('--save-every', type=int, default=500)
     p.add_argument('--accumulate', type=int, default=1)
     p.add_argument('--warmup', type=int, default=0)
-    p.add_argument('--mask-id', type=int, default=151665,
+    p.add_argument('--mask-id', type=int, default=None,
                    help='must match the mask token used during decoding')
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
         torch_dtype=torch.bfloat16).cuda().train()
+    if args.mask_id is None:
+        args.mask_id = getattr(model.config, 'pfd_mask_token_id', 151665)
     model.gradient_checkpointing_enable()
     rows = None
     if args.instruction_data:
