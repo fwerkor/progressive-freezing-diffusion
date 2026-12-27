@@ -46,6 +46,13 @@ would be a different architecture and would need a separate AR-conversion
 training study. Full-attention blocks may be bidirectional; linear-attention
 blocks use isolated tentative recurrent state instead.
 
+The differentiable segmented prototype now passes two numerical invariants:
+clean-prefix-only changes cannot affect the current noisy block through a noisy
+prefix, and clean convolution context plus clean SSM state reproduces the
+continuous clean forward exactly (max absolute difference 0 in the test). A
+noisy prefix is a convolution context only; it is never the initial SSM state
+for the next block.
+
 The first two-layer packed prototype exposed a real violation: changing a noisy
 token in block 1 changed block 2 outputs, although block 2 should condition on
 the clean block 1. Packed full-sequence execution is therefore not sufficient
