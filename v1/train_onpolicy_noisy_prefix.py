@@ -15,7 +15,7 @@ def make_noisy_prefix_state(model, clean, block_size, mask_id, reveals):
     was_training = model.training
     model.eval()
     noisy = clean.clone()
-    noisy[:, block_size:] = mask_id
+    noisy[:, :] = mask_id
     for _ in range(reveals):
         with torch.no_grad():
             logits = model(noisy, use_cache=False).logits
@@ -58,6 +58,8 @@ def main():
             model, clean, args.block, args.mask_id, reveals=step % 4)
         # Supervise only the still-masked continuation, not the noisy prefix.
         supervised = (noisy == args.mask_id)
+        if not supervised.any():
+            continue
         packed, labels = explicit_packed(
             clean, supervised, supervised, mask_id=args.mask_id)
         optimizer.zero_grad(set_to_none=True)
