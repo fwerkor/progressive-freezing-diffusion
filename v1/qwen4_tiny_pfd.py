@@ -21,6 +21,20 @@ class Qwen4TinyPFD(nn.Module):
                 layer.self_attn.indexer = _Indexer(length, self.block)
 
     def forward(self, noisy, clean, cache=None):
+        # Segmented linear-only path for validating recurrent state before
+        # attaching the full QSA decoder.
+        layer = self.model.model.layers[0]
+        prefix_hidden = self.model.model.embed_tokens(clean[:, :4])
+        current_hidden = self.model.model.embed_tokens(noisy[:, 4:])
+        hidden = torch.cat((prefix_hidden, current_hidden), dim=1)
+        hidden = hidden.repeat(1, 1, self.config.hc_count)
+        hidden, _, _ = layer.attn_hyper_connection(hidden)
+        from v1.qwen4_segmented import SegmentedLinear
+        hidden = SegmentedLinear(layer.linear_attn, self.config)(
+            hidden[:, :4], hidden[:, 4:])
+        return self.model.lm_head(hidden)
+
+    def packed_forward(self, noisy, clean, cache=None):
         ids = torch.cat((noisy, clean), dim=1)
         return self.model(input_ids=ids, cache=cache, use_cache=cache is not None).logits
 
