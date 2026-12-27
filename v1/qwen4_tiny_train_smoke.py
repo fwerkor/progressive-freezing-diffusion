@@ -22,7 +22,7 @@ def main():
         # Native causal next-token objective on the noisy stream only.
         target = noisy[:, 1:]
         loss = torch.nn.functional.cross_entropy(
-            logits[:, :-1].float().reshape(-1, 4096), target.reshape(-1))
+            logits[:, :7].float().reshape(-1, 4096), target.reshape(-1))
         loss.backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
