@@ -46,10 +46,13 @@ def main():
         with torch.no_grad():
             aligned = clean[:, :block_start]
             past = None
+            was_training = model.training
+            model.eval()
             if aligned.shape[1]:
                 past = model(input_ids=aligned, use_cache=True,
                              update_past_key_values=True,
                              block_size=args.block).past_key_values
+            model.train(was_training)
         noisy, trace = collect_prefix_state(
             model, clean_block, args.mask_id, steps=1 + step % 3,
             commit_threshold=0.5, prompt_length=prompt_length,
