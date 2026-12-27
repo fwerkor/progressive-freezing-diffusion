@@ -57,8 +57,8 @@ def main():
                            (args.steps,), generator=torch.Generator().manual_seed(args.seed))
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
     scheduler = torch.optim.lr_scheduler.LambdaLR(
-        optimizer, lambda step: min(1.0, (step + 1) / max(1, args.warmup))
-        if args.warmup and step < args.warmup else 1.0)
+        optimizer, lambda update: min(1.0, (update + 1) / max(1, args.warmup))
+        if args.warmup and update < args.warmup else 1.0)
     start_step = 0
     if args.resume and args.resume.exists():
         checkpoint = torch.load(args.resume, weights_only=True)
@@ -98,15 +98,16 @@ def main():
         if step % args.accumulate == 0:
             optimizer.step()
             scheduler.step()
+        update = step // args.accumulate
         if step == 1 or step % args.log_every == 0 or step == args.steps:
-            print(json.dumps(dict(step=step, loss=loss.item(), grad=norm.item(),
+            print(json.dumps(dict(step=step, update=update, loss=loss.item(), grad=norm.item(),
                                   lr=optimizer.param_groups[0]['lr'],
                                   revealed=int((~mask & supervised).sum()),
                                   supervised=int(supervised.sum()),
                                   memory_gib=torch.cuda.max_memory_allocated()/2**30)), flush=True)
         if step % args.save_every == 0 and step != args.steps:
             checkpoint = args.output.with_suffix(f'.checkpoint-{step}.pt')
-            torch.save(dict(step=step, model=model.state_dict(),
+            torch.save(dict(step=step, update=update, model=model.state_dict(),
                             optimizer=optimizer.state_dict(),
                             scheduler=scheduler.state_dict()), checkpoint)
             # Keep only the two newest resumable states. Final model artifacts
