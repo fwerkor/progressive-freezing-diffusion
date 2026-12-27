@@ -12,7 +12,7 @@ def test_qwen4_differentiable_prefix_has_gradient():
     noisy[:, 4:] = 151662
     logits = forward_two_layer(model.model, noisy, clean, model.config)
     logits[:, :7].float().mean().backward()
-    grads = [p.grad for p in model.model.layers[0].linear_attn.parameters()]
+    grads = [p.grad for p in model.model.model.layers[0].linear_attn.parameters()]
     assert any(g is not None and g.abs().sum() > 0 for g in grads)
 
 
