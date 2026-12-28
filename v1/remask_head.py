@@ -20,5 +20,5 @@ class RemaskHead(torch.nn.Module):
         self.embedding = None
 
     def forward(self, hidden, candidate, embeddings):
-        candidate_embedding = F.embedding(candidate, embeddings)
+        candidate_embedding = F.embedding(candidate, embeddings).float()
         return self.projection(torch.cat((hidden, candidate_embedding), dim=-1)).squeeze(-1)
