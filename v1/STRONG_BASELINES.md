@@ -133,6 +133,13 @@ mechanism. Revision training must be aligned with the actual on-policy state and
 must guarantee denoising progress; offline candidate correctness alone is not
 sufficient.
 
+The 1,000-update conversion checkpoint made sub-block PFD generate readable
+text on the initial prompts, unlike the whole-block prefix sampler. On eight
+held-out prompts, sub-block calls totaled 516 versus 541 native calls (4.6%
+fewer), but 7/8 outputs differed from native. This is a call-count reduction,
+not a quality-preserving or end-to-end throughput result. The current task is
+to close the quality gap while retaining this native sub-block mechanism.
+
 Joint-prediction experiments use a separate held-out protocol: valid full
 8-token windows, frozen native diffusion teacher, seven masked positions, and
 reported token accuracy, exact-window accuracy and correct-prefix length. A
