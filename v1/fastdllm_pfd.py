@@ -103,6 +103,7 @@ def generate_pfd_fastdllm(
             result, block_calls, block_past = denoise_block_pfd(
                 model, block, past, mask_id,
                 small_block_size=small_block_size,
+                threshold=threshold,
                 max_steps=max_steps,
                 prompt_length=prefix_length,
                 active_end=active_end, trace_hook=trace_hook,
