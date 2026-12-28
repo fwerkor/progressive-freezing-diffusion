@@ -17,6 +17,7 @@ def main():
     p.add_argument('--tokenizer', required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--new-tokens', type=int, default=96)
+    p.add_argument('--repeats', type=int, default=2)
     args = p.parse_args()
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
@@ -41,7 +42,9 @@ def main():
         ids = tokenizer(text, return_tensors='pt').input_ids.cuda()
         outputs = {}
         for mode in ['native', 'subblock']:
-            start = time.perf_counter()
+            timings = []
+            for _ in range(args.repeats):
+                start = time.perf_counter()
             output, stats = generate_pfd_fastdllm(
                 model, ids, max_new_tokens=args.new_tokens,
                 block_size=32, small_block_size=8, mask_id=151665,
@@ -49,14 +52,14 @@ def main():
                 subblock_freeze=mode == 'subblock', prefix_subblock=mode == 'subblock',
                 native_seed=True, stop_token=None, max_blocks=3,
                 return_stats=True)
-            elapsed = time.perf_counter() - start
+                timings.append(time.perf_counter() - start)
             text_out = tokenizer.decode(output[0, ids.shape[1]:], skip_special_tokens=True)
             outputs[mode] = dict(text=text_out, calls=stats['calls'],
-                                 seconds=elapsed, tokens=output.shape[1] - ids.shape[1])
+                                 seconds=sorted(timings)[len(timings) // 2],
+                                 tokens=output.shape[1] - ids.shape[1],
+                                 ids=output[0, ids.shape[1]:].tolist())
         native, sub = outputs['native'], outputs['subblock']
-        native_ids = tokenizer(native['text'], add_special_tokens=False).input_ids
-        sub_ids = tokenizer(sub['text'], add_special_tokens=False).input_ids
-        same = native_ids == sub_ids
+        same = native['ids'] == sub['ids']
         records.append(dict(prompt=prompt, same_tokens=same,
                             native_calls=native['calls'], subblock_calls=sub['calls'],
                             native_seconds=native['seconds'], subblock_seconds=sub['seconds'],
@@ -66,7 +69,7 @@ def main():
     args.output.write_text(json.dumps(records, indent=2))
     print(json.dumps(dict(prompts=len(records), identical=sum(r['same_tokens'] for r in records),
                           native_calls=sum(r['native_calls'] for r in records),
-                          subblock_calls=sum(r['subblock_calls'] for r in records)), flush=True))
+                          subblock_calls=sum(r['subblock_calls'] for r in records))), flush=True)
 
 
 if __name__ == '__main__':
