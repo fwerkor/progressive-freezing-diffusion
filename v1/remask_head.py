@@ -1,6 +1,7 @@
 """Learn a pure-diffusion tentative-token remasking head."""
 
 import torch
+from torch.nn import functional as F
 
 
 class RemaskHead(torch.nn.Module):
@@ -19,5 +20,5 @@ class RemaskHead(torch.nn.Module):
         self.embedding = None
 
     def forward(self, hidden, candidate, embeddings):
-        candidate_embedding = embeddings(candidate)
+        candidate_embedding = F.embedding(candidate, embeddings)
         return self.projection(torch.cat((hidden, candidate_embedding), dim=-1)).squeeze(-1)
