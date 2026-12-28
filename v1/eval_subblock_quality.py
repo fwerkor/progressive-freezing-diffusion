@@ -53,7 +53,7 @@ def main():
             text_out = tokenizer.decode(output[0, ids.shape[1]:], skip_special_tokens=True)
             outputs[mode] = dict(text=text_out, calls=stats['calls'],
                                  seconds=elapsed, tokens=output.shape[1] - ids.shape[1])
-        native, sub = outputs['native'], outputs['sub']
+        native, sub = outputs['native'], outputs['subblock']
         native_ids = tokenizer(native['text'], add_special_tokens=False).input_ids
         sub_ids = tokenizer(sub['text'], add_special_tokens=False).input_ids
         same = native_ids == sub_ids
