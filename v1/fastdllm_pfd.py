@@ -39,6 +39,7 @@ def generate_pfd_fastdllm(
     subblock_freeze=False,
     consistency_threshold=0.8,
     multi_commit=False,
+    prefix_subblock=False,
 ):
     if mask_id is None:
         mask_id = getattr(getattr(model, 'config', None), 'pfd_mask_token_id', 151665)
@@ -88,7 +89,9 @@ def generate_pfd_fastdllm(
         active_end = min(block_size, target_length - output.shape[1] + prefix_length)
         block_past = None
         if subblock_freeze:
-            if multi_commit:
+            if prefix_subblock:
+                from v1.subblock_prefix import denoise_subblock_prefix as denoise_block_pfd
+            elif multi_commit:
                 from v1.subblock_multi import denoise_multi as denoise_block_pfd
             else:
                 from v1.subblock_conservative import denoise_conservative as denoise_block_pfd
@@ -106,6 +109,7 @@ def generate_pfd_fastdllm(
                 threshold=threshold,
                 max_steps=max_steps,
                 prompt_length=prefix_length,
+                commit_threshold=commit_threshold if commit_threshold is not None else .5,
                 active_end=active_end, trace_hook=trace_hook,
             )
             calls += block_calls
