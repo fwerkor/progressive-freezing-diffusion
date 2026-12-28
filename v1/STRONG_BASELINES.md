@@ -127,11 +127,23 @@ speedup. Increasing the sub-block from 8 to 16 or 32 reduced calls from 73 to
 66 or 62 on a colors prompt, but changed the generated color order/content, so
 those faster configurations are not accepted as quality-preserving PFD.
 
+The learned remasking-head prototype was trained on the 0.5B conversion model,
+but did not converge in the real prefix trajectory. It is not an accepted
+mechanism. Revision training must be aligned with the actual on-policy state and
+must guarantee denoising progress; offline candidate correctness alone is not
+sufficient.
+
 Joint-prediction experiments use a separate held-out protocol: valid full
 8-token windows, frozen native diffusion teacher, seven masked positions, and
 reported token accuracy, exact-window accuracy and correct-prefix length. A
 recent smoke established 33.9% held-out token accuracy but zero exact windows,
 showing why per-token scores alone cannot justify multi-token commitment.
+
+The corrected 1,000-step batch joint run changed held-out token accuracy only
+from 37.50% to 37.95%; exact-window accuracy stayed at 2/128 and the correct
+prefix length did not improve. Native-trajectory distillation is therefore not
+a validated route to generalized multi-token prediction. The next control uses
+an AR teacher only for offline supervision, never for inference or verification.
 
 A single-block overfitting diagnostic exposed a decisive boundary: masking all
 32 tokens stalled at about 16% accuracy, whereas retaining one clean block-start
