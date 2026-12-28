@@ -45,13 +45,13 @@ def main():
             timings = []
             for _ in range(args.repeats):
                 start = time.perf_counter()
-            output, stats = generate_pfd_fastdllm(
-                model, ids, max_new_tokens=args.new_tokens,
-                block_size=32, small_block_size=8, mask_id=151665,
-                threshold=.9, commit_threshold=.5, max_steps=64,
-                subblock_freeze=mode == 'subblock', prefix_subblock=mode == 'subblock',
-                native_seed=True, stop_token=None, max_blocks=3,
-                return_stats=True)
+                output, stats = generate_pfd_fastdllm(
+                    model, ids, max_new_tokens=args.new_tokens,
+                    block_size=32, small_block_size=8, mask_id=151665,
+                    threshold=.9, commit_threshold=.5, max_steps=64,
+                    subblock_freeze=mode == 'subblock', prefix_subblock=mode == 'subblock',
+                    native_seed=True, stop_token=None, max_blocks=3,
+                    return_stats=True)
                 timings.append(time.perf_counter() - start)
             text_out = tokenizer.decode(output[0, ids.shape[1]:], skip_special_tokens=True)
             outputs[mode] = dict(text=text_out, calls=stats['calls'],
