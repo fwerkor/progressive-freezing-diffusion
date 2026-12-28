@@ -133,6 +133,12 @@ mechanism. Revision training must be aligned with the actual on-policy state and
 must guarantee denoising progress; offline candidate correctness alone is not
 sufficient.
 
+Candidate-stability training on the 1,000-update conversion checkpoint did not
+yield a reliable speed/quality improvement. Age 1 preserved outputs in the
+initial prompts but eliminated the call reduction; age 0 still changed text.
+This confirms that the current speed signal depends on unstable candidates and
+that native-trajectory training, not threshold tuning, is required next.
+
 The 1,000-update conversion checkpoint made sub-block PFD generate readable
 text on the initial prompts, unlike the whole-block prefix sampler. On eight
 held-out prompts, sub-block calls totaled 516 versus 541 native calls (4.6%
