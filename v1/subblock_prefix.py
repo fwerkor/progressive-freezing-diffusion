@@ -7,7 +7,8 @@ import torch
 def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
                             threshold=0.9, commit_threshold=0.5,
                             max_steps=64, prompt_length=0, active_end=None,
-                            trace_hook=None, speculative_commit=True):
+                            trace_hook=None, speculative_commit=True,
+                            stable_age=0):
     """Commit a confident prefix per sub-block without whole-block contamination."""
     block_size = block.shape[1]
     active_end = block_size if active_end is None else active_end
@@ -20,6 +21,8 @@ def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
         if start >= end:
             continue
         window = working[:, start:end]
+        candidate_age = torch.zeros_like(window)
+        previous_choice = torch.full_like(window, -1)
         steps = 0
         while (window == mask_id).any():
             steps += 1
@@ -47,6 +50,9 @@ def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
             else:
                 logits = logits[:, start - 1:end - 1]
             confidence, choice = logits.softmax(-1).max(-1)
+            candidate_age = torch.where(choice == previous_choice,
+                                        candidate_age + 1, 0)
+            previous_choice = choice.clone()
             masked = window == mask_id
             ready = masked & (confidence > threshold)
             # The native decoder always reveals the best masked token. Keep
@@ -54,7 +60,8 @@ def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
             # high-confidence prefix in this same sub-block.
             best = confidence.masked_fill(~masked, -1).argmax(-1, keepdim=True)
             ready.scatter_(1, best, True)
-            prefix = (masked & (confidence >= commit_threshold)).long().cumprod(1).bool()
+            prefix = (masked & (confidence >= commit_threshold) &
+                      (candidate_age >= stable_age)).long().cumprod(1).bool()
             if speculative_commit:
                 ready |= prefix
             else:
