@@ -66,7 +66,7 @@ def main():
     args.output.write_text(json.dumps(records, indent=2))
     print(json.dumps(dict(prompts=len(records), identical=sum(r['same_tokens'] for r in records),
                           native_calls=sum(r['native_calls'] for r in records),
-                          subblock_calls=sum(r['subblock_calls'] for r in records)), flush=True)
+                          subblock_calls=sum(r['subblock_calls'] for r in records)), flush=True))
 
 
 if __name__ == '__main__':
