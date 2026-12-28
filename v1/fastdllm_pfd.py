@@ -40,6 +40,7 @@ def generate_pfd_fastdllm(
     consistency_threshold=0.8,
     multi_commit=False,
     prefix_subblock=False,
+    subblock_stability_age=0,
 ):
     if mask_id is None:
         mask_id = getattr(getattr(model, 'config', None), 'pfd_mask_token_id', 151665)
@@ -115,6 +116,7 @@ def generate_pfd_fastdllm(
                 max_steps=max_steps,
                 prompt_length=prefix_length,
                 commit_threshold=commit_threshold if commit_threshold is not None else .5,
+                stable_age=subblock_stability_age,
                 active_end=active_end, trace_hook=capture,
             )
             calls += block_calls
