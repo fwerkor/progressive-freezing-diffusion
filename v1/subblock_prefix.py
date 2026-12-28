@@ -7,7 +7,7 @@ import torch
 def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
                             threshold=0.9, commit_threshold=0.5,
                             max_steps=64, prompt_length=0, active_end=None,
-                            trace_hook=None):
+                            trace_hook=None, speculative_commit=True):
     """Commit a confident prefix per sub-block without whole-block contamination."""
     block_size = block.shape[1]
     active_end = block_size if active_end is None else active_end
@@ -55,7 +55,12 @@ def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
             best = confidence.masked_fill(~masked, -1).argmax(-1, keepdim=True)
             ready.scatter_(1, best, True)
             prefix = (masked & (confidence >= commit_threshold)).long().cumprod(1).bool()
-            ready |= prefix
+            if speculative_commit:
+                ready |= prefix
+            else:
+                # Native-only mode: do not let speculative future tokens enter
+                # subsequent computation. This is the exact native reference.
+                prefix = torch.zeros_like(masked)
             window.copy_(torch.where(ready, choice, window))
             if trace_hook is not None:
                 trace_hook(dict(start=start, steps=steps,
