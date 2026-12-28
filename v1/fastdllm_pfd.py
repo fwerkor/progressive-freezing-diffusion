@@ -103,6 +103,11 @@ def generate_pfd_fastdllm(
                 output = torch.cat((output, seed), dim=1)
                 prefix_length += 1
                 block[:, :prefix_length] = output[:, -prefix_length:]
+            block_trace = []
+            def capture(event):
+                block_trace.append(event)
+                if trace_hook is not None:
+                    trace_hook(event)
             result, block_calls, block_past = denoise_block_pfd(
                 model, block, past, mask_id,
                 small_block_size=small_block_size,
@@ -110,9 +115,11 @@ def generate_pfd_fastdllm(
                 max_steps=max_steps,
                 prompt_length=prefix_length,
                 commit_threshold=commit_threshold if commit_threshold is not None else .5,
-                active_end=active_end, trace_hook=trace_hook,
+                active_end=active_end, trace_hook=capture,
             )
             calls += block_calls
+            if prefix_subblock:
+                advances.extend(event.get('advance', 0) for event in block_trace)
             output = torch.cat((output, result[:, prefix_length:]), dim=1)
             if stop_token is not None and stop_token in result[0, prefix_length:]:
                 break
