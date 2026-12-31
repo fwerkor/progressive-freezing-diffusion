@@ -1,0 +1,8 @@
+{
+  "issue": "The original PFD-init-Qwen2.5-0.5B tokenizer had no dedicated mask token, while decoding used numeric mask id 151665. Official Fast-dLLM has special token |<MASK>| at that id and tokenizer length 151666.",
+  "fix": "convert_fastdllm_ar now defaults to |<MASK>|, validates its id against the AR vocabulary, adds it as a special token when necessary, saves mask_token and config.pfd_mask_token_id, and preserves the original AR weights.",
+  "zero_training_repeat4_before": 0.6038709632613376,
+  "zero_training_repeat4_after": 0.5151950915540217,
+  "short_native_training_best_repeat4": 0.4044674527849679,
+  "interpretation": "The mask-token repair is necessary but not sufficient. The 256-step/32-update native probe is still unusable; it must not be released. Official Fast-dLLM documentation describes roughly 1B-token conversion fine-tuning, so short probes cannot establish that the conversion recipe is inherently impossible."
+}

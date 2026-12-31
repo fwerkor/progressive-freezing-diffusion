@@ -28,6 +28,8 @@ def main():
     parser.add_argument('--mode', choices=('ar', 'diffusion'), required=True)
     parser.add_argument('--new-tokens', type=int, default=128)
     parser.add_argument('--repeats', type=int, default=2)
+    parser.add_argument('--stop-eos', action='store_true',
+                        help='enable native EOS stopping for both model families')
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(
         args.tokenizer, trust_remote_code=True, local_files_only=True)
@@ -59,6 +61,7 @@ def main():
                 if args.mode == 'ar':
                     output = model.generate(
                         ids, max_new_tokens=args.new_tokens, do_sample=False,
+                        eos_token_id=tokenizer.eos_token_id if args.stop_eos else None,
                         temperature=None, top_p=None, top_k=None,
                         use_cache=True, pad_token_id=tokenizer.eos_token_id)
                     stats = {}
@@ -66,7 +69,8 @@ def main():
                     output, stats = generate_pfd_fastdllm(
                         model, ids, max_new_tokens=args.new_tokens,
                         block_size=32, small_block_size=8, mask_id=151665,
-                        threshold=.9, native_seed=True, stop_token=None,
+                        threshold=.9, native_seed=True,
+                        stop_token=tokenizer.eos_token_id if args.stop_eos else None,
                         use_block_cache=True, max_blocks=4, return_stats=True)
                 torch.cuda.synchronize()
                 timings.append(time.perf_counter() - start)
@@ -84,7 +88,8 @@ def main():
     args.output.write_text(json.dumps(dict(
         ar_model=args.ar_model, diffusion_model=args.diffusion_model,
         new_tokens=args.new_tokens, repeats=args.repeats,
-        greedy=True, use_cache=True, records=records), indent=2) + '\n')
+        greedy=True, use_cache=True, stop_eos=args.stop_eos,
+        records=records), indent=2) + '\n')
 
 
 if __name__ == '__main__':

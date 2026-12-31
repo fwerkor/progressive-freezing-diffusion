@@ -43,6 +43,13 @@ def main():
     p.add_argument('--warmup', type=int, default=0)
     p.add_argument('--mask-id', type=int, default=None,
                    help='must match the mask token used during decoding')
+    p.add_argument('--tokenizer', type=Path,
+                   help='tokenizer for optional deterministic native quality probes')
+    p.add_argument('--quality-every', type=int, default=0,
+                   help='run three pure-diffusion quality probes every N steps; 0 disables')
+    p.add_argument('--quality-tokens', type=int, default=64)
+    p.add_argument('--quality-keep-best', type=Path,
+                   help='save a standalone model whenever the quality probe improves')
     args = p.parse_args()
     torch.manual_seed(args.seed)
     model = AutoModelForCausalLM.from_pretrained(
@@ -78,6 +85,14 @@ def main():
                 'use a larger --steps value for continuation'
             )
         print(json.dumps(dict(resume=str(args.resume), step=start_step)), flush=True)
+    quality_tokenizer = None
+    if args.quality_every:
+        if args.tokenizer is None:
+            p.error('--quality-every requires --tokenizer')
+        from transformers import AutoTokenizer
+        quality_tokenizer = AutoTokenizer.from_pretrained(
+            args.tokenizer, trust_remote_code=True, local_files_only=True)
+    best_quality = float('inf')
     block = model.model.bd_size
     for step, start in enumerate(starts.tolist(), 1):
         if step <= start_step:
@@ -117,6 +132,42 @@ def main():
                                   revealed=int((~mask & supervised).sum()),
                                   supervised=int(supervised.sum()),
                                   memory_gib=torch.cuda.max_memory_allocated()/2**30)), flush=True)
+        if (quality_tokenizer is not None and step % args.quality_every == 0
+                and step != args.steps):
+            from v1.fastdllm_pfd import generate_pfd_fastdllm
+            was_training = model.training
+            model.eval()
+            quality = []
+            with torch.no_grad():
+                for prompt in ('List ten colors.', 'Write a short poem about the moon.',
+                               'Describe a peaceful forest in three sentences.'):
+                    text = quality_tokenizer.apply_chat_template(
+                        [{'role': 'user', 'content': prompt}], tokenize=False,
+                        add_generation_prompt=True)
+                    prompt_ids = quality_tokenizer(text, return_tensors='pt').input_ids.cuda()
+                    generated, stats = generate_pfd_fastdllm(
+                        model, prompt_ids, max_new_tokens=args.quality_tokens,
+                        block_size=block, small_block_size=8, mask_id=args.mask_id,
+                        threshold=.9, native_seed=True, stop_token=None,
+                        use_block_cache=True, max_blocks=2, return_stats=True)
+                    raw = generated[0, prompt_ids.shape[1]:].tolist()
+                    grams = list(zip(raw, raw[1:], raw[2:], raw[3:]))
+                    repeat4 = 1 - len(set(grams)) / max(1, len(grams))
+                    quality.append(dict(prompt=prompt, repeat4=repeat4,
+                                        calls=stats['calls']))
+            mean_repeat4 = sum(item['repeat4'] for item in quality) / len(quality)
+            if args.quality_keep_best is not None and mean_repeat4 < best_quality:
+                best_quality = mean_repeat4
+                args.quality_keep_best.mkdir(parents=True, exist_ok=True)
+                model.save_pretrained(args.quality_keep_best, safe_serialization=True)
+                (args.quality_keep_best / 'quality.json').write_text(json.dumps(dict(
+                    step=step, update=update, mean_repeat4=mean_repeat4,
+                    quality=quality), indent=2) + '\n')
+            model.train(was_training)
+            print(json.dumps(dict(step=step, update=update, quality=quality,
+                                  mean_repeat4=mean_repeat4,
+                                  best_quality=best_quality,
+                                  quality_calls=sum(item['calls'] for item in quality))), flush=True)
         if step % args.save_every == 0 and step != args.steps:
             checkpoint = args.output.with_suffix(f'.checkpoint-{step}.pt')
             torch.save(dict(step=step, update=update, model=model.state_dict(),
