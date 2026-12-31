@@ -1,0 +1,13 @@
+{
+  "model": "runs/official512-8192/checkpoint-8192",
+  "prompt_count": 3,
+  "raw_result": "results/v1/official512-8192-official-path-audit.json",
+  "protocol": "Qwen2.5-0.5B-Instruct tokenizer and chat template, greedy, block=32, small_block=8, no early EOS, stop_token=-1 for official generate, native_seed for the budget-corrected cache implementation.",
+  "finding": "For every prompt, official generate with use_block_cache=True and pfd_native_seed_cache_t.9 produced the same complete native blocks. The budget-corrected implementation adds only the final partial block tokens; official generate drops them at block boundaries. Threshold 0.95 did not change these outputs.",
+  "repeat4": {
+    "List ten colors.": 0.808,
+    "Write a short poem about the moon.": 0.648,
+    "Give me a short introduction to large language models.": 0.576
+  },
+  "verdict": "The severe generation degradation is present with the official generation function as well as the budget-corrected evaluator; it is not caused by the custom native cache implementation or threshold 0.9. This does not make the 8192 checkpoint acceptable."
+}
