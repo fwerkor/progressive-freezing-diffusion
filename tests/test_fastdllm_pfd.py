@@ -11,12 +11,14 @@ class TracedModel:
         self.calls = []
 
     def __call__(self, *, input_ids, use_cache, update_past_key_values,
-                 block_size, past_key_values=None):
+                 block_size=32, past_key_values=None, use_block_cache=False,
+                 block_past_key_values=None, **kwargs):
         self.calls.append((input_ids.clone(), past_key_values, update_past_key_values))
         logits = torch.zeros((*input_ids.shape, 8))
         logits[..., 2] = 10
         cache = (past_key_values or 0) + input_ids.size(1)
-        return SimpleNamespace(logits=logits, past_key_values=cache)
+        return SimpleNamespace(logits=logits, past_key_values=cache,
+                               block_past_key_values=cache)
 
 
 @pytest.mark.parametrize('prompt_length', [1, 3, 4, 5, 8])
@@ -60,6 +62,28 @@ def test_native_seed_respects_length_budget_and_block_cap():
         return_stats=True)
     assert torch.equal(out, prompt)
     assert stats == 0
+
+
+def test_subblock_eos_truncates_before_following_unresolved_tokens():
+    class EosModel(TracedModel):
+        def __call__(self, *, input_ids, **kwargs):
+            result = super().__call__(input_ids=input_ids, **kwargs)
+            result.logits[..., 2] = 0
+            result.logits[..., 5] = 10
+            return result
+    model = EosModel()
+    prompt = torch.ones((1, 2), dtype=torch.long)
+    out, _ = generate_pfd_fastdllm(
+        model, prompt, max_new_tokens=8, block_size=4, small_block_size=2,
+        mask_id=7, stop_token=5, native_seed=True,
+        subblock_freeze=True, prefix_subblock=True, use_block_cache=True)
+    assert out[0, 2:].tolist() == [5]
+    assert not (out == 7).any()
+    out, _ = generate_pfd_fastdllm(
+        EosModel(), prompt, max_new_tokens=6, block_size=4, small_block_size=2,
+        mask_id=7, stop_token=None, native_seed=True,
+        subblock_freeze=True, prefix_subblock=True, use_block_cache=True)
+    assert out.shape[1] == prompt.shape[1] + 6
 
 
 def test_subblock_eos_stops_without_entering_next_block():

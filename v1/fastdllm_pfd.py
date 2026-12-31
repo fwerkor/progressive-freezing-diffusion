@@ -127,12 +127,18 @@ def generate_pfd_fastdllm(
             calls += block_calls
             if prefix_subblock:
                 advances.extend(event.get('advance', 0) for event in block_trace)
-            output = torch.cat((output, result[:, prefix_length:]), dim=1)
-            if stop_token is not None and stop_token in result[0, prefix_length:]:
-                break
-            if output.shape[1] < target_length or (
-                native_seed and output.shape[1] == target_length
-            ):
+            output = torch.cat((output, result[:, prefix_length:active_end]), dim=1)
+            if stop_token is not None:
+                generated = output[0, input_ids.shape[1]:]
+                matches = (generated == stop_token).nonzero()
+                if len(matches):
+                    end_position = input_ids.shape[1] + int(matches[0]) + 1
+                    if (output[0, input_ids.shape[1]:end_position - 1] != mask_id).all():
+                        output = output[:, :end_position]
+                        break
+            block_has_stop = (stop_token is not None and
+                              bool((result[0, prefix_length:active_end] == stop_token).any()))
+            if output.shape[1] < target_length and not block_has_stop:
                 complete = model(
                     input_ids=result, use_cache=True, past_key_values=past,
                     update_past_key_values=True, block_size=block_size,
@@ -311,6 +317,8 @@ def generate_pfd_fastdllm(
                         )
                         return finish(output, dict(calls=calls, advances=advances, reveals=reveals))
         output = torch.cat((output, block[:, prefix_length:active_end]), dim=1)
+        block_has_stop = (stop_token is not None and
+                          bool((block[0, prefix_length:active_end] == stop_token).any()))
         if stop_token is not None:
             generated = output[0, input_ids.shape[1]:]
             matches = (generated == stop_token).nonzero()
@@ -319,8 +327,6 @@ def generate_pfd_fastdllm(
                 if (output[0, input_ids.shape[1]:end_position - 1] != mask_id).all():
                     output = output[:, :end_position]
                     break
-        block_has_stop = (stop_token is not None and
-                          bool((block[0, prefix_length:active_end] == stop_token).any()))
         if output.shape[1] < target_length and not block_has_stop:
             complete = model(
                 input_ids=block,
