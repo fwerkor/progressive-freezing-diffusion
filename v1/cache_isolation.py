@@ -3,14 +3,14 @@
 import torch
 
 
-def clone_cache(cache):
+def clone_cache(cache, device=None):
     """Clone a DynamicCache without sharing mutable KV tensors."""
     if cache is None:
         return None
     from transformers.cache_utils import DynamicCache
     clone = DynamicCache()
     for index, layer in enumerate(cache.layers):
-        clone.update(layer.keys.clone(), layer.values.clone(), index)
+        clone.update(layer.keys.clone().to(device), layer.values.clone().to(device), index)
     return clone
 
 

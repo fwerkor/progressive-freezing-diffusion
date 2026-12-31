@@ -1,0 +1,30 @@
+{
+  "status": "negative_one_step_probe_not_pfd_v1",
+  "model": "runs/nemotron-official-mask-1000",
+  "output": "runs/pfd-subblock-real-cache-aware-20",
+  "steps": 20,
+  "batch": 4,
+  "learning_rate": 0.000002,
+  "trajectory_steps": 1,
+  "heldout_windows": 16,
+  "cached_windows": 15,
+  "initial": {
+    "loss": 2.410790463973736,
+    "masked": 87,
+    "masked_accuracy": 0.45977011494252873,
+    "revealed": 25,
+    "revealed_accuracy": 0.88,
+    "one_step_native_accuracy": 0.5535714030265808,
+    "one_step_native_exact_windows": 0,
+    "one_step_native_correct_prefix": 3.3125
+  },
+  "step_20": {
+    "loss": 2.3972011667558517,
+    "masked_accuracy": 0.4482758620689655,
+    "revealed_accuracy": 0.88,
+    "one_step_native_accuracy": 0.5446428656578064,
+    "one_step_native_exact_windows": 0,
+    "one_step_native_correct_prefix": 3.1875
+  },
+  "interpretation": "The exact cached/uncached next decoder forward and backward pass execute, but this first-reveal-only 20-step probe does not improve native agreement. Do not generalize this to all trajectory depths, do not expand training on this signal, and do not label the checkpoint PFD-v1. One-step agreement is not free-running generation quality."
+}

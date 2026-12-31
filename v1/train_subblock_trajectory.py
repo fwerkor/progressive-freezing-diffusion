@@ -1,19 +1,71 @@
-"""Train on native partially denoised sub-block trajectories.
+"""Train on actual partially denoised PFD sub-block trajectories.
 
 The teacher is the same diffusion model. No AR verifier or target-derived
-position labels are used: only the currently masked positions are supervised.
+position labels are used: only currently masked positions are supervised.
 """
 
 import argparse
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import torch
 from transformers import AutoModelForCausalLM
 
+from v1.cache_isolation import clone_cache
 from v1.subblock_conservative import denoise_conservative
-from v1.train_batch_joint import make_window, score_batch
+from v1.subblock_prefix import denoise_subblock_prefix
+from v1.train_batch_joint import make_window
+
+
+def score_trajectory(model, sample, block_size, mask_id):
+    """Run the exact next decoder forward for one recorded trajectory state.
+
+    A sample is ``(working, target, state)``. ``working`` is the block-local
+    state, including its prompt. ``state`` records either a full-block forward
+    or the immutable past/block caches and window bounds for a cached forward.
+    No clean token is read during the forward; targets are used only for loss.
+    """
+    working, target, state = sample
+    was_training = model.training
+    model.eval()
+    device = model.device
+    working = working.to(device).clone()
+    state = state.copy()
+    # Clone only when needed: cached decoder forwards mutate block cache.
+    # Cloning also gives recorded states the same device as the live model.
+    for key in ('past', 'block_past'):
+        if state.get(key) is not None:
+            state[key] = clone_cache(state[key], device=device)
+    try:
+        if state['next_cached']:
+            window = working[:, state['start']:state['end']]
+            logits = model(
+                input_ids=window, use_cache=True,
+                past_key_values=state['past'],
+                update_past_key_values=False, use_block_cache=True,
+                block_past_key_values=state['block_past'],
+                replace_position=state['start'],
+            ).logits
+            logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
+            start = 0
+        else:
+            logits = model(
+                input_ids=working, use_cache=True,
+                past_key_values=state['past'], update_past_key_values=False,
+                use_block_cache=True, block_size=block_size,
+            ).logits
+            logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
+            logits = logits[:, state['start']:state['end']]
+            start = 0
+        active = working[0, state['start']:state['end']] == mask_id
+        if not active.any():
+            raise ValueError('trajectory supervision requires a masked token')
+        target = target.to(logits.device)
+        selected = logits[0, start:start + target.numel()][active].float()
+        loss = torch.nn.functional.cross_entropy(selected, target[active])
+        return loss, (selected.argmax(-1) == target[active]).detach().cpu()
+    finally:
+        model.train(was_training)
 
 
 @torch.no_grad()
@@ -27,19 +79,95 @@ def trajectory_sample(teacher, row, block_size, args):
         past = teacher(input_ids=noisy[:, :block_start], use_cache=True,
                        update_past_key_values=True,
                        block_size=block_size).past_key_values
-    traces = []
     target, _, _ = denoise_conservative(
         teacher, noisy[:, block_start:], past, args.mask_id,
         small_block_size=args.window, prompt_length=start - block_start,
-        active_end=end - block_start, threshold=args.teacher_threshold,
-        trace_hook=lambda event: traces.append(event))
-    target = target[0, start - block_start:end - block_start].cpu()
-    if not traces or args.trajectory_steps == 0:
-        return noisy[0].cpu(), start, target
-    event = traces[(row['ids'][0] + args.trajectory_steps) % len(traces)]
-    partial = noisy.clone()
-    partial[0, block_start + event['start']:block_start + event['start'] + args.window] = event['tokens'][0].cuda()
-    return partial[0].cpu(), start, target
+        active_end=end - block_start, threshold=args.teacher_threshold)
+    local_start, local_end = start - block_start, end - block_start
+    target = target[0, local_start:local_end].cpu()
+    if args.trajectory_steps == 0:
+        working = noisy[:, block_start:].clone()
+        state = dict(next_cached=False, past=past,
+                     start=local_start, end=local_end)
+        return working.cpu(), target, state
+    traces = []
+    denoise_subblock_prefix(
+        teacher, noisy[:, block_start:], past, args.mask_id,
+        small_block_size=args.window, prompt_length=local_start,
+        active_end=local_end, threshold=args.teacher_threshold,
+        commit_threshold=args.commit_threshold, stable_age=args.stable_age,
+        trace_hook=traces.append, capture_states=True)
+    candidates = []
+    for event in traces:
+        if event['start'] != local_start:
+            continue
+        masked = event['working'][0, local_start:local_end] == args.mask_id
+        if not masked.any() or masked.all():
+            continue
+        current = event['working'][0, local_start:local_end]
+        native = target.to(current.device)
+        has_error = bool(((current != args.mask_id) & (current != native)).any())
+        if ((args.state_policy == 'first' and event['steps'] == args.trajectory_steps)
+                or (args.state_policy == 'errors' and has_error)
+                or args.state_policy == 'all'):
+            candidates.append(event)
+    if not candidates:
+        return None
+    index = (0 if args.state_policy == 'first' else
+             (int(row['ids'][0]) + args.trajectory_steps) % len(candidates))
+    event = candidates[index]
+    state = dict(
+        next_cached=event['next_cached'], past=past,
+        block_past=event['block_past'], start=local_start, end=local_end,
+        trajectory_step=event['steps'], advance=event['advance'],
+    )
+    return event['working'].cpu(), target, state
+
+
+@torch.no_grad()
+def evaluate(model, samples, block_size, args, stage):
+    """Report one-step native agreement, not full-trajectory recovery."""
+    total_loss = 0.0
+    masked_count = 0
+    masked_correct = 0
+    revealed_count = 0
+    revealed_correct = 0
+    comparisons = []
+    exact = []
+    prefixes = []
+    cached = 0
+    for working, target, state in samples:
+        loss, next_correct = score_trajectory(model, (working, target, state),
+                                             block_size, args.mask_id)
+        current = working[0, state['start']:state['end']]
+        masked = current == args.mask_id
+        full_next = torch.zeros_like(masked)
+        full_next[masked] = next_correct
+        comparison = torch.where(masked, full_next, current == target)
+        total_loss += loss.item() * int(masked.sum())
+        masked_count += int(masked.sum())
+        masked_correct += int(next_correct.sum())
+        revealed_count += int((~masked).sum())
+        revealed_correct += int((current[~masked] == target[~masked]).sum())
+        cached += int(state['next_cached'])
+        comparisons.append(comparison)
+        exact.append(comparison.all())
+        prefixes.append(comparison.long().cumprod(0).sum().float())
+    if not exact:
+        raise ValueError('no valid windows to evaluate')
+    exact = torch.stack(exact)
+    print(json.dumps(dict(
+        stage=stage, windows=len(samples), cached=cached,
+        loss=total_loss / max(1, masked_count), masked=masked_count,
+        masked_accuracy=masked_correct / max(1, masked_count),
+        revealed=revealed_count,
+        revealed_accuracy=(revealed_correct / revealed_count
+                           if revealed_count else None),
+        one_step_native_accuracy=torch.cat(comparisons).float().mean().item(),
+        one_step_native_exact_windows=int(exact.sum()),
+        one_step_native_exact_window_rate=exact.float().mean().item(),
+        one_step_native_correct_prefix=torch.stack(prefixes).mean().item(),
+    )), flush=True)
 
 
 def main():
@@ -48,7 +176,7 @@ def main():
     p.add_argument('--train', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--steps', type=int, default=200)
-    p.add_argument('--batch', type=int, default=8)
+    p.add_argument('--batch', type=int, default=1)
     p.add_argument('--window', type=int, default=8)
     p.add_argument('--context', type=int, default=128)
     p.add_argument('--lr', type=float, default=2e-6)
@@ -57,7 +185,14 @@ def main():
     p.add_argument('--holdout', type=int, default=32)
     p.add_argument('--teacher-threshold', type=float, default=.9)
     p.add_argument('--trajectory-steps', type=int, default=0)
+    p.add_argument('--state-policy', choices=('first', 'errors', 'all'), default='first')
+    p.add_argument('--commit-threshold', type=float, default=.5)
+    p.add_argument('--stable-age', type=int, default=0)
     args = p.parse_args()
+    if min(args.steps, args.batch, args.holdout) < 1 or args.trajectory_steps < 0:
+        p.error('steps, batch, and holdout must be positive; trajectory steps nonnegative')
+    if args.state_policy != 'first' and args.trajectory_steps < 1:
+        p.error('partial trajectory policies require trajectory steps >= 1')
     model = AutoModelForCausalLM.from_pretrained(
         args.model, trust_remote_code=True, local_files_only=True,
         torch_dtype=torch.bfloat16).cuda().eval()
@@ -67,11 +202,17 @@ def main():
     teacher.requires_grad_(False)
     rows = torch.load(args.train, weights_only=True)
     block_size = model.model.bd_size
-    heldout = [s for row in rows[-args.holdout:]
-               if (s := trajectory_sample(teacher, row, block_size, args)) is not None]
+    if not 2 <= args.window <= block_size or block_size % args.window:
+        p.error('window must be at least 2 and divide the native block size')
+    if args.holdout >= len(rows):
+        p.error('holdout must be smaller than the dataset')
+    heldout = [sample for row in rows[-args.holdout:]
+               if (sample := trajectory_sample(teacher, row, block_size, args)) is not None]
     training_rows = rows[:-args.holdout]
+    if not heldout:
+        raise ValueError('no valid held-out windows')
+    evaluate(model, heldout, block_size, args, 'initial')
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
-    evaluate_args = SimpleNamespace(batch=args.batch, mask_id=args.mask_id)
     cursor = 0
     for step in range(1, args.steps + 1):
         samples = []
@@ -86,22 +227,20 @@ def main():
         if len(samples) != args.batch:
             raise ValueError('not enough valid windows')
         optimizer.zero_grad(set_to_none=True)
-        loss, correct = score_batch(model, samples, block_size, args.mask_id)
-        if not torch.isfinite(loss):
-            raise FloatingPointError(f'non-finite loss at {step}')
-        loss.backward()
+        for sample in samples:
+            loss, _ = score_trajectory(model, sample, block_size, args.mask_id)
+            if not torch.isfinite(loss):
+                raise FloatingPointError(f'non-finite loss at {step}')
+            (loss / len(samples)).backward()
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
         optimizer.step()
         if step == 1 or step % args.log_every == 0 or step == args.steps:
-            correct_holdout = [score_batch(model, heldout[i:i + args.batch], block_size, args.mask_id)[1]
-                               for i in range(0, len(heldout), args.batch)]
-            correct_holdout = torch.cat(correct_holdout)
-            print(json.dumps(dict(step=step, loss=loss.item(), grad=norm.item(),
-                                  accuracy=correct_holdout.float().mean().item(),
-                                  exact_windows=int(correct_holdout.all(1).sum()),
-                                  correct_prefix=correct_holdout.long().cumprod(1).sum(1).float().mean().item())), flush=True)
+            print(json.dumps(dict(step=step, loss=loss.item(), grad=norm.item())), flush=True)
+            evaluate(model, heldout, block_size, args, f'step-{step}')
     args.output.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(args.output, safe_serialization=True)
+    (args.output / 'training.json').write_text(
+        json.dumps(vars(args), default=str, indent=2) + '\n')
 
 
 if __name__ == '__main__':

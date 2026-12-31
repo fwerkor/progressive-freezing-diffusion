@@ -2,13 +2,15 @@
 
 import torch
 
+from v1.cache_isolation import clone_cache
+
 
 @torch.no_grad()
 def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
                             threshold=0.9, commit_threshold=0.5,
                             max_steps=64, prompt_length=0, active_end=None,
                             trace_hook=None, speculative_commit=True,
-                            stable_age=0):
+                            stable_age=0, capture_states=False):
     """Commit a confident prefix per sub-block without whole-block contamination."""
     block_size = block.shape[1]
     active_end = block_size if active_end is None else active_end
@@ -70,7 +72,15 @@ def denoise_subblock_prefix(model, block, past, mask_id, small_block_size=8,
                 prefix = torch.zeros_like(masked)
             window.copy_(torch.where(ready, choice, window))
             if trace_hook is not None:
-                trace_hook(dict(start=start, steps=steps,
-                                advance=int(prefix.sum()),
-                                tokens=window.clone()))
+                event = dict(start=start, steps=steps,
+                             advance=int(prefix.sum()), tokens=window.clone())
+                if capture_states:
+                    # Cached forwards mutate their cache in place. Snapshot it
+                    # only for trajectory collection, never in normal decoding.
+                    event.update(
+                        working=working.clone(), block_past=clone_cache(block_past),
+                        next_cached=bool(block_past is not None and
+                                         working[0, start] != mask_id),
+                    )
+                trace_hook(event)
     return working, calls, block_past
