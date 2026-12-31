@@ -1,0 +1,13 @@
+{
+  "protocol": "8 fixed prompts, 128 generated tokens per prompt, greedy, native_seed, use_block_cache, no EOS stopping, RTX A6000, two timing repeats",
+  "original_ar_mean_repeat4": 0.0050000000000000044,
+  "original_ar_tokens_per_second": 55.254357276234444,
+  "checkpoints": [
+    {"updates": 512, "mean_repeat4": 0.486, "tokens_per_second": 85.26986352752013, "calls": 1009},
+    {"updates": 1024, "mean_repeat4": 0.322, "tokens_per_second": 85.03953853725953, "calls": 1015},
+    {"updates": 1536, "mean_repeat4": 0.44599999999999995, "tokens_per_second": 92.02788788025114, "calls": 988},
+    {"updates": 2048, "mean_repeat4": 0.434, "tokens_per_second": 90.69966170246506, "calls": 985}
+  ],
+  "verdict": "No intermediate checkpoint is non-inferior in generation quality. Higher token/s or fewer calls cannot be accepted while repetition remains far above the original AR baseline.",
+  "action": "Continue the same official packed 512-token conversion to 8192 updates with intermediate checkpoints; do not tune scheduling thresholds as a substitute for conversion quality."
+}
