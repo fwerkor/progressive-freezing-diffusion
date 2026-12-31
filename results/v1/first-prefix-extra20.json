@@ -1,0 +1,27 @@
+{
+  "status": "negative_extra_prefix_probe_not_pfd_v1",
+  "model": "runs/nemotron-official-mask-1000",
+  "output": "runs/pfd-first-prefix-extra20-fixed",
+  "steps": 20,
+  "batch": 4,
+  "extra_weight": 8.0,
+  "learning_rate": 0.000002,
+  "heldout_windows": 64,
+  "initial": {
+    "native_reveals": 68,
+    "extra_candidates": 32,
+    "correct_extra": 22,
+    "exact_extra": 57,
+    "correct_prefix": 0.90625,
+    "exact_windows": 0
+  },
+  "step_20": {
+    "native_reveals": 68,
+    "extra_candidates": 25,
+    "correct_extra": 20,
+    "exact_extra": 59,
+    "correct_prefix": 0.953125,
+    "exact_windows": 0
+  },
+  "interpretation": "The production-consistent prefix definition gives 32 initial extra candidates, of which 22 are correct. After 20 updates there are fewer total and correct extra candidates; exact native windows remain zero. This is not a quality or speed improvement. The earlier run reporting only two extra candidates used a native-ready mask in place of the noisy masked prefix and is invalid. Do not expand this training probe."
+}

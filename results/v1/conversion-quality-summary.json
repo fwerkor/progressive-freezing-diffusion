@@ -1,0 +1,21 @@
+{
+  "protocol": "8 prompts, 128 tokens, greedy, same RTX A6000, two timing repeats, native block cache where applicable",
+  "original_ar_repeat4": 0.009416869045395113,
+  "original_ar_tokens_per_second": 99.33784065124401,
+  "converted_nemotron_repeat4": 0.18501143308563095,
+  "converted_nemotron_tokens_per_second": 100.00171832404601,
+  "converted_nemotron_calls": 929,
+  "official_fastdllm_repeat4": 0.04839208410636982,
+  "official_fastdllm_calls": 638,
+  "short_window_1_5b_repeat4": 0.022066115702479336,
+  "contextual_window_1_5b_repeat4": 0.03906373523225118,
+  "alpaca_from_scratch_32_update_repeat4": 0.6788415341343148,
+  "qwen05_contextual_500_repeat4": 0.7399429532143436,
+  "ar_soft_distill_incomplete_repeat4": 0.4931992730976688,
+  "ar_retention_incomplete_repeat4": 0.1766324802648332,
+  "clean_prefix_complete_50_repeat4": 0.16640330636386785,
+  "clean_prefix_incomplete_repeat4": 0.13051174271361435,
+  "update_800_repeat4": 0.1654408957797995,
+  "zero_training_init_repeat4": 0.6038709632613376,
+  "interpretation": "The native Nemotron conversion is readable but materially degraded versus the original AR checkpoint. Short from-scratch conversion probes fail to recover a usable base, and native-trajectory distillation cannot be treated as capability preservation. A few incomplete or short retention runs show local repeat4 reductions but no reproducible quality acceptance. Do not scale PFD scheduling on the degraded native teacher or publish any exploratory checkpoint."
+}

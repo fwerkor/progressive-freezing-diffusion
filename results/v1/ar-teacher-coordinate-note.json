@@ -1,0 +1,10 @@
+{
+  "status": "diagnostic_only",
+  "heldout_windows": 64,
+  "native_vs_source_data_token_agreement": 0.08705357555299997,
+  "ar_conditional_first_vs_native_agreement": 0.055803575087338686,
+  "ar_conditional_first_vs_source_data_agreement": 0.008928571827709675,
+  "ar_free_running_vs_native_agreement": 0.06250000256113708,
+  "interpretation": "Native diffusion trajectories diverge substantially from source-data continuations under the same clean prefix. They are not a sufficient original-base capability-preservation target. AR free-running continuations also differ from the native prefix and must not be used as hard whole-window labels. Earlier diagnostics using masked noisy tokens as data targets or subtracting context offsets were invalid and are superseded by source-row coordinates from make_window.",
+  "ar_role": "Offline diagnostic/baseline only; no AR verification or generation-time correction is introduced."
+}

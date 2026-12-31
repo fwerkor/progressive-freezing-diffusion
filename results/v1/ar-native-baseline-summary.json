@@ -1,0 +1,23 @@
+{
+  "protocol": {
+    "prompts": 8,
+    "new_tokens": 128,
+    "repeats": 2,
+    "greedy": true,
+    "same_gpu": "NVIDIA RTX A6000",
+    "models_loaded_sequentially": true,
+    "native_diffusion_cache": true
+  },
+  "original_ar": {
+    "model": "assets/Qwen2.5-0.5B-Instruct",
+    "tokens_per_second": 99.33784065124401,
+    "mean_repeat4": 0.009416869045395113
+  },
+  "native_diffusion": {
+    "model": "runs/nemotron-official-mask-1000",
+    "tokens_per_second": 100.00171832404601,
+    "mean_repeat4": 0.18501143308563095,
+    "total_forward_calls": 929
+  },
+  "interpretation": "The converted native diffusion checkpoint is not yet quality-equivalent to the original AR model. It has substantial repetition and malformed text despite similar throughput on this small exploratory suite. Matching native trajectories is not sufficient for the final original-base non-inferiority gate. These prompts and repeat4 are diagnostics, not the frozen full capability benchmark."
+}
