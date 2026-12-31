@@ -3,11 +3,55 @@
   "original_ar_mean_repeat4": 0.0050000000000000044,
   "original_ar_tokens_per_second": 55.254357276234444,
   "checkpoints": [
-    {"updates": 512, "mean_repeat4": 0.486, "tokens_per_second": 85.26986352752013, "calls": 1009},
-    {"updates": 1024, "mean_repeat4": 0.322, "tokens_per_second": 85.03953853725953, "calls": 1015},
-    {"updates": 1536, "mean_repeat4": 0.44599999999999995, "tokens_per_second": 92.02788788025114, "calls": 988},
-    {"updates": 2048, "mean_repeat4": 0.434, "tokens_per_second": 90.69966170246506, "calls": 985}
+    {
+      "updates": 512,
+      "mean_repeat4": 0.486,
+      "tokens_per_second": 85.26986352752013,
+      "calls": 1009
+    },
+    {
+      "updates": 1024,
+      "mean_repeat4": 0.322,
+      "tokens_per_second": 85.03953853725953,
+      "calls": 1015
+    },
+    {
+      "updates": 1536,
+      "mean_repeat4": 0.44599999999999995,
+      "tokens_per_second": 92.02788788025114,
+      "calls": 988
+    },
+    {
+      "updates": 2048,
+      "mean_repeat4": 0.434,
+      "tokens_per_second": 90.69966170246506,
+      "calls": 985
+    },
+    {
+      "updates": 2560,
+      "mean_repeat4": 0.42300000000000004,
+      "tokens_per_second": 94.32390629776503,
+      "calls": 899
+    },
+    {
+      "updates": 3072,
+      "mean_repeat4": 0.434,
+      "tokens_per_second": 96.88048144990964,
+      "calls": 898
+    },
+    {
+      "updates": 3584,
+      "mean_repeat4": 0.353,
+      "tokens_per_second": 84.17077360161922,
+      "calls": 921
+    },
+    {
+      "updates": 4096,
+      "mean_repeat4": 0.33899999999999997,
+      "tokens_per_second": 82.48537687905605,
+      "calls": 969
+    }
   ],
-  "verdict": "No intermediate checkpoint is non-inferior in generation quality. Higher token/s or fewer calls cannot be accepted while repetition remains far above the original AR baseline.",
+  "verdict": "All checkpoints through 4096 updates remain far below the original AR generation quality on the strict 128-token protocol; none is accepted as a PFD-v1 base.",
   "action": "Continue the same official packed 512-token conversion to 8192 updates with intermediate checkpoints; do not tune scheduling thresholds as a substitute for conversion quality."
 }
