@@ -1,0 +1,37 @@
+{
+  "training": "Official Fast-dLLM v2 LMFlow recipe, packed 512-token Alpaca conversation, bd_size=32, bf16, batch=1, accumulation=1, lr=2e-5 constant_with_warmup, warmup_ratio=0.03, resumed exactly from runs/official512-8192/checkpoint-8192.",
+  "job": "job_312fc38befd1",
+  "target_updates": 196608,
+  "target_tokens": 100663296,
+  "protocol": "8 fixed prompts, Qwen2.5-0.5B-Instruct tokenizer and chat template, greedy, native_seed=True, block=32, small_block=8, block cache, fixed 128-token budget, no early EOS, RTX A6000, two timing repeats.",
+  "original_ar": {
+    "mean_repeat4": 0.0050000000000000044,
+    "tokens_per_second": 55.254357276234444
+  },
+  "checkpoints": [
+    {
+      "updates": 8192,
+      "mean_repeat4": 0.577,
+      "tokens_per_second": 95.65287676826802,
+      "raw_result": "results/v1/official512-8192-final-baseline-128.json",
+      "accepted": false
+    },
+    {
+      "updates": 10752,
+      "mean_repeat4": 0.39300000000000007,
+      "tokens_per_second": 83.68668159019164,
+      "raw_result": "results/v1/official512-1b-10752-baseline-128.json",
+      "accepted": false
+    },
+    {
+      "updates": 32768,
+      "mean_repeat4": 0.21000000000000002,
+      "tokens_per_second": 98.24840091225089,
+      "calls": 971,
+      "raw_result": "results/v1/official512-1b-32768-baseline-128.json",
+      "accepted": false
+    }
+  ],
+  "stage_32768_finding": "General language prompts improved substantially, but poem repeat4=0.824 and code repeat4=0.456 remain severely degraded. Real text confirms malformed poetry and an incorrect, repetitive string-reversal function. Throughput alone is not an acceptance result.",
+  "next": "Continue the same official conversion to 65536 updates and repeat the matched generation audit. Do not select a base from CE or begin PFD scheduling until native generation quality is restored."
+}
