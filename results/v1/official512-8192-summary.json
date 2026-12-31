@@ -1,0 +1,135 @@
+{
+  "protocol": "8 fixed prompts, 128 generated tokens per prompt, greedy, native_seed, use_block_cache, no EOS stopping, RTX A6000, two timing repeats",
+  "original_ar": {
+    "mean_repeat4": 0.0050000000000000044,
+    "tokens_per_second": 55.254357276234444
+  },
+  "checkpoints": [
+    {
+      "updates": 512,
+      "mean_repeat4": 0.486,
+      "tokens_per_second": 85.26986352752013,
+      "calls": 1009,
+      "raw_result": "results/v1/official512-8192-512-baseline-128.json"
+    },
+    {
+      "updates": 1024,
+      "mean_repeat4": 0.322,
+      "tokens_per_second": 85.03953853725953,
+      "calls": 1015,
+      "raw_result": "results/v1/official512-8192-1024-baseline-128.json"
+    },
+    {
+      "updates": 1536,
+      "mean_repeat4": 0.44599999999999995,
+      "tokens_per_second": 92.02788788025114,
+      "calls": 988,
+      "raw_result": "results/v1/official512-8192-1536-baseline-128.json"
+    },
+    {
+      "updates": 2048,
+      "mean_repeat4": 0.434,
+      "tokens_per_second": 90.69966170246506,
+      "calls": 985,
+      "raw_result": "results/v1/official512-8192-2048-baseline-128.json"
+    },
+    {
+      "updates": 2560,
+      "mean_repeat4": 0.42300000000000004,
+      "tokens_per_second": 94.32390629776503,
+      "calls": 899,
+      "raw_result": "results/v1/official512-8192-2560-baseline-128.json"
+    },
+    {
+      "updates": 3072,
+      "mean_repeat4": 0.434,
+      "tokens_per_second": 96.88048144990964,
+      "calls": 898,
+      "raw_result": "results/v1/official512-8192-3072-baseline-128.json"
+    },
+    {
+      "updates": 3584,
+      "mean_repeat4": 0.353,
+      "tokens_per_second": 84.17077360161922,
+      "calls": 921,
+      "raw_result": "results/v1/official512-8192-3584-baseline-128.json"
+    },
+    {
+      "updates": 4096,
+      "mean_repeat4": 0.33899999999999997,
+      "tokens_per_second": 82.48537687905605,
+      "calls": 969,
+      "raw_result": "results/v1/official512-8192-4096-baseline-128.json"
+    },
+    {
+      "updates": 4608,
+      "mean_repeat4": 0.48,
+      "tokens_per_second": 88.81175414532481,
+      "calls": 983,
+      "raw_result": "results/v1/official512-8192-4608-baseline-128.json"
+    },
+    {
+      "updates": 5120,
+      "mean_repeat4": 0.34700000000000003,
+      "tokens_per_second": 99.91333820461763,
+      "calls": 906,
+      "raw_result": "results/v1/official512-8192-5120-baseline-128.json"
+    },
+    {
+      "updates": 5632,
+      "mean_repeat4": 0.5,
+      "tokens_per_second": 92.19292441958615,
+      "calls": 987,
+      "raw_result": "results/v1/official512-8192-5632-baseline-128.json"
+    },
+    {
+      "updates": 6144,
+      "mean_repeat4": 0.525,
+      "tokens_per_second": 97.71072036974137,
+      "calls": 945,
+      "raw_result": "results/v1/official512-8192-6144-baseline-128.json"
+    },
+    {
+      "updates": 6656,
+      "mean_repeat4": 0.383,
+      "tokens_per_second": 90.08021667575437,
+      "calls": 953,
+      "raw_result": "results/v1/official512-8192-6656-baseline-128.json"
+    },
+    {
+      "updates": 7168,
+      "mean_repeat4": 0.519,
+      "tokens_per_second": 72.38799401398111,
+      "calls": 937,
+      "raw_result": "results/v1/official512-8192-7168-baseline-128.json"
+    },
+    {
+      "updates": 7680,
+      "mean_repeat4": 0.444,
+      "tokens_per_second": 98.70704062968915,
+      "calls": 910,
+      "raw_result": "results/v1/official512-8192-7680-baseline-128.json"
+    },
+    {
+      "updates": 8192,
+      "mean_repeat4": 0.577,
+      "tokens_per_second": 95.65287676826802,
+      "calls": 950,
+      "raw_result": "results/v1/official512-8192-final-baseline-128.json"
+    }
+  ],
+  "final": {
+    "updates": 8192,
+    "mean_repeat4": 0.577,
+    "tokens_per_second": 95.65287676826802,
+    "calls": 950,
+    "raw_result": "results/v1/official512-8192-final-baseline-128.json",
+    "tokens": 4194304,
+    "train_loss": 3.535184159874916,
+    "last_log_loss": 3.2804,
+    "train_runtime_s": 2425.1337,
+    "accepted": false
+  },
+  "verdict": "The complete 8192-update official-recipe run fails native generation quality non-inferiority. No checkpoint is accepted as a PFD-v1 base or speedup result.",
+  "next": "Audit the official data construction and training/objective path; do not continue threshold tuning or PFD scheduling on a degraded base."
+}
