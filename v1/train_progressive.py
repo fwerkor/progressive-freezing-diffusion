@@ -99,6 +99,11 @@ def main():
             continue
         if rows is not None:
             row = rows[start % len(rows)]
+            if len(row['ids']) != args.length or len(row['supervised']) != args.length:
+                raise ValueError(
+                    f'instruction row {start % len(rows)} has lengths '
+                    f'{len(row["ids"])}/{len(row["supervised"])}, expected {args.length}'
+                )
             clean = torch.tensor(row['ids'], device='cuda')[None]
             supervised = torch.tensor(row['supervised'], device='cuda')
         else:
@@ -132,8 +137,8 @@ def main():
                                   revealed=int((~mask & supervised).sum()),
                                   supervised=int(supervised.sum()),
                                   memory_gib=torch.cuda.max_memory_allocated()/2**30)), flush=True)
-        if (quality_tokenizer is not None and step % args.quality_every == 0
-                and step != args.steps):
+        if (quality_tokenizer is not None
+                and (step % args.quality_every == 0 or step == args.steps)):
             from v1.fastdllm_pfd import generate_pfd_fastdllm
             was_training = model.training
             model.eval()
