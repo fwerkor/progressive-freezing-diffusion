@@ -50,8 +50,32 @@
       "mean_repeat4": 0.33899999999999997,
       "tokens_per_second": 82.48537687905605,
       "calls": 969
+    },
+    {
+      "updates": 4608,
+      "mean_repeat4": 0.48,
+      "tokens_per_second": 88.81175414532481,
+      "calls": 983
+    },
+    {
+      "updates": 5120,
+      "mean_repeat4": 0.34700000000000003,
+      "tokens_per_second": 99.91333820461763,
+      "calls": 906
+    },
+    {
+      "updates": 5632,
+      "mean_repeat4": 0.5,
+      "tokens_per_second": 92.19292441958615,
+      "calls": 987
+    },
+    {
+      "updates": 6144,
+      "mean_repeat4": 0.525,
+      "tokens_per_second": 97.71072036974137,
+      "calls": 945
     }
   ],
-  "verdict": "All checkpoints through 4096 updates remain far below the original AR generation quality on the strict 128-token protocol; none is accepted as a PFD-v1 base.",
+  "verdict": "All checkpoints through 6144 updates remain far below the original AR generation quality on the strict 128-token protocol; the best observed mean repeat4 is 0.322 versus 0.005 for the original AR. None is accepted as a PFD-v1 base.",
   "action": "Continue the same official packed 512-token conversion to 8192 updates with intermediate checkpoints; do not tune scheduling thresholds as a substitute for conversion quality."
 }
