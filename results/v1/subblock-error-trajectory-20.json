@@ -1,0 +1,32 @@
+{
+  "status": "negative_error_state_probe_not_pfd_v1",
+  "model": "runs/nemotron-official-mask-1000",
+  "output": "runs/pfd-subblock-error-trajectory-20",
+  "steps": 20,
+  "batch": 4,
+  "learning_rate": 0.000002,
+  "state_policy": "errors",
+  "trajectory_steps": 1,
+  "source_heldout_rows": 64,
+  "eligible_error_windows": 7,
+  "cached_windows": 7,
+  "initial": {
+    "loss": 5.326577166095376,
+    "masked": 16,
+    "masked_accuracy": 0.125,
+    "revealed": 33,
+    "revealed_accuracy": 0.6060606060606061,
+    "one_step_native_accuracy": 0.44897958636283875,
+    "one_step_native_exact_windows": 0,
+    "one_step_native_correct_prefix": 2.142857074737549
+  },
+  "step_20": {
+    "loss": 5.277980954153463,
+    "masked_accuracy": 0.125,
+    "revealed_accuracy": 0.6060606060606061,
+    "one_step_native_accuracy": 0.44897958636283875,
+    "one_step_native_exact_windows": 0,
+    "one_step_native_correct_prefix": 2.142857074737549
+  },
+  "interpretation": "A small exploratory error-state subset shows no measured recovery improvement after 20 updates. This is not a statistically powered quality evaluation and does not establish that all trajectory depths are unlearnable. No checkpoint from this probe is a release candidate."
+}

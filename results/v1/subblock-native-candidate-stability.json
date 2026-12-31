@@ -1,0 +1,16 @@
+{
+  "model": "runs/nemotron-official-mask-1000",
+  "heldout_windows": 64,
+  "window": 8,
+  "context": 128,
+  "threshold": 0.9,
+  "prefix_confidence": 0.5,
+  "candidate_events": 64,
+  "candidates": 112,
+  "native_revised_candidates": 14,
+  "first_forward_candidates": 103,
+  "first_forward_revised": 14,
+  "later_candidates": 9,
+  "later_revised": 0,
+  "note": "The native whole-block trajectory remains unchanged while provisional contiguous high-confidence PFD prefix candidates are recorded. Comparing these candidates to their final native reveals measures whether confidence alone justifies irreversible commitment. It is an offline diffusion-only diagnostic, not a generation-time verifier and not a statistical non-inferiority result. An earlier diagnostic omitted native-ready candidates and is not comparable."
+}

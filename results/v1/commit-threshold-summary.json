@@ -1,0 +1,34 @@
+{
+  "model": "runs/nemotron-official-mask-1000",
+  "protocol": {
+    "new_tokens": 128,
+    "max_blocks": 4,
+    "prompts": 8,
+    "use_block_cache": true,
+    "native_seed": true,
+    "repeats": 2,
+    "threshold": 0.9
+  },
+  "commit_thresholds": {
+    "0.5": {
+      "identical_prompts": 6,
+      "native_calls": 467,
+      "pfd_calls": 451,
+      "native_seconds_total": 5.4933179920044495,
+      "pfd_seconds_total": 4.8719393169740215
+    },
+    "0.7": {
+      "identical_prompts": 7,
+      "native_calls": 467,
+      "pfd_calls": 465,
+      "native_seconds_total": 5.4933179920044495,
+      "pfd_seconds_total": 5.025636393984314
+    }
+  },
+  "native_candidate_stability": {
+    "0.5": {"candidates": 112, "native_revised": 14},
+    "0.7": {"candidates": 66, "native_revised": 1},
+    "0.9": {"candidates": 26, "native_revised": 0}
+  },
+  "interpretation": "Higher confidence reduces native candidate revisions but nearly eliminates extra commits. PFD still changes text at both 0.5 and 0.7. Wall-clock differences also include shorter cached-window forwards and cannot be attributed solely to progressive freezing. None of these results meets quality preservation or 3x end-to-end throughput."
+}
