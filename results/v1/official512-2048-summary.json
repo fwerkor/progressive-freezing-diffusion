@@ -1,0 +1,31 @@
+{
+  "training": {
+    "initializer": "runs/pfd-init-qwen05-masked",
+    "recipe": "Fast-dLLM v2 official LMFlow packed 512-token, bf16, learning rate 2e-5, batch 1, gradient accumulation 1, constant_with_warmup 0.03",
+    "updates": 2048,
+    "training_runtime_seconds": 668.2404,
+    "final_training_loss": 3.5585
+  },
+  "strict_native_baseline": {
+    "hardware": "RTX A6000, CUDA_VISIBLE_DEVICES=0",
+    "prompts": 8,
+    "new_tokens_each": 128,
+    "stop_eos": false,
+    "use_block_cache": true,
+    "native_seed": true,
+    "diffusion_tokens_per_second": 73.56982455401989,
+    "ar_tokens_per_second": 55.254357276234444,
+    "diffusion_mean_repeat4": 0.5569999999999999,
+    "ar_mean_repeat4": 0.0050000000000000044,
+    "diffusion_calls": 990,
+    "verdict": "Not acceptable: generation quality remains far below the original AR model despite higher measured throughput."
+  },
+  "subblock_boundary_fix": {
+    "commit": "55b5360",
+    "regression": "77 passed",
+    "issue": "native_seed could exceed the token budget and whole-block appends could leak unresolved mask ids after EOS.",
+    "fix": "respect active_end, avoid final-budget seed, and stop only after the first EOS has a fully resolved prefix; final truncation keeps only that prefix.",
+    "postfix_probe": "All three prompts produce exactly 64 tokens with no mask ids. Subblock prefix matched native on poem and forest, saved one forward each, and differed on colors with 57 versus 64 calls. Stable age matched all three with no forward reduction. These are not acceptance or meaningful acceleration results."
+  },
+  "training_continuation": "Continue official packed 512-token conversion to 8192 updates with checkpoints every 512 updates, then select by real generation quality."
+}
