@@ -1,0 +1,24 @@
+{
+  "status": "negative_prefix_capacity_probe_not_pfd_v1",
+  "model": "runs/nemotron-official-mask-1000",
+  "output": "runs/pfd-prefix-capacity-w3-100",
+  "steps": 100,
+  "batch": 8,
+  "prefix_weight": 3.0,
+  "learning_rate": 0.000002,
+  "heldout_windows": 64,
+  "initial": {
+    "token_accuracy": 0.408482164144516,
+    "exact_windows": 1,
+    "correct_prefix": 2.078125,
+    "native_high_confidence_candidates": 26
+  },
+  "step_100": {
+    "token_accuracy": 0.4151785969734192,
+    "exact_windows": 1,
+    "correct_prefix": 2.0625,
+    "native_high_confidence_candidates": 30,
+    "native_revised_candidates": 0
+  },
+  "interpretation": "Weighted joint cross-entropy does not improve held-out contiguous correct-prefix or exact-window metrics. The small candidate-count increase is not enough for multi-token acceleration and is not a quality result. Do not extend this probe or treat its checkpoint as PFD-v1."
+}

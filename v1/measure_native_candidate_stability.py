@@ -90,6 +90,8 @@ def main():
                 positions = pending[0].nonzero().flatten()
                 events.append(dict(
                     step=step, cached=bool(cached),
+                    native_reveal=int(ready.sum()),
+                    provisional_prefix=int(pending.sum()),
                     positions=positions.cpu().tolist(),
                     choices=choice[0, positions].cpu().tolist(),
                     confidence=confidence[0, positions].float().cpu().tolist(),
