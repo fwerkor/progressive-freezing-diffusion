@@ -59,8 +59,11 @@ def generate_pfd_fastdllm(
 
     target_length = input_ids.shape[1] + max_new_tokens
     if max_blocks is not None:
-        first = min(block_size, (block_size - input_ids.shape[1] % block_size) % block_size)
-        target_length = input_ids.shape[1] + first + max(0, max_blocks - 1) * block_size
+        if max_blocks < 0:
+            raise ValueError('max_blocks must be nonnegative')
+        # max_new_tokens is the generation budget; max_blocks only caps the
+        # number of native blocks. Never silently replace the requested budget.
+        target_length = min(target_length, input_ids.shape[1] + max_blocks * block_size)
     aligned = input_ids[:, : input_ids.shape[1] // block_size * block_size]
     past = None
     initial = None
@@ -71,6 +74,8 @@ def generate_pfd_fastdllm(
         )
         past = initial.past_key_values
     calls = int(aligned.shape[1] > 0)
+    if output.shape[1] >= target_length:
+        return finish(output, dict(calls=calls, advances=[], reveals=[]))
     advances = []
     reveals = []
     if native_seed and aligned.shape[1] == input_ids.shape[1]:
@@ -96,7 +101,7 @@ def generate_pfd_fastdllm(
                 from v1.subblock_multi import denoise_multi as denoise_block_pfd
             else:
                 from v1.subblock_conservative import denoise_conservative as denoise_block_pfd
-            if native_seed and not prefix_length:
+            if native_seed and not prefix_length and output.shape[1] < target_length:
                 seed = model(
                     input_ids=output, use_cache=True, past_key_values=past,
                     update_past_key_values=False, block_size=block_size,
@@ -314,9 +319,9 @@ def generate_pfd_fastdllm(
                 if (output[0, input_ids.shape[1]:end_position - 1] != mask_id).all():
                     output = output[:, :end_position]
                     break
-        if output.shape[1] < target_length or (
-            max_blocks is not None and output.shape[1] == target_length and native_seed
-        ):
+        block_has_stop = (stop_token is not None and
+                          bool((block[0, prefix_length:active_end] == stop_token).any()))
+        if output.shape[1] < target_length and not block_has_stop:
             complete = model(
                 input_ids=block,
                 use_cache=True,

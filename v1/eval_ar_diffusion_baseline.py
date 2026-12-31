@@ -27,6 +27,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--mode', choices=('ar', 'diffusion'), required=True)
     parser.add_argument('--new-tokens', type=int, default=128)
+    parser.add_argument('--max-blocks', type=int,
+                        help='optional cap on native blocks, independent of token budget')
     parser.add_argument('--repeats', type=int, default=2)
     parser.add_argument('--stop-eos', action='store_true',
                         help='enable native EOS stopping for both model families')
@@ -71,7 +73,7 @@ def main():
                         block_size=32, small_block_size=8, mask_id=151665,
                         threshold=.9, native_seed=True,
                         stop_token=tokenizer.eos_token_id if args.stop_eos else None,
-                        use_block_cache=True, max_blocks=4, return_stats=True)
+                        use_block_cache=True, max_blocks=args.max_blocks, return_stats=True)
                 torch.cuda.synchronize()
                 timings.append(time.perf_counter() - start)
         raw = output[0, ids.shape[1]:].tolist()
@@ -88,7 +90,7 @@ def main():
     args.output.write_text(json.dumps(dict(
         ar_model=args.ar_model, diffusion_model=args.diffusion_model,
         new_tokens=args.new_tokens, repeats=args.repeats,
-        greedy=True, use_cache=True, stop_eos=args.stop_eos,
+        greedy=True, use_cache=True, stop_eos=args.stop_eos, max_blocks=args.max_blocks,
         records=records), indent=2) + '\n')
 
 

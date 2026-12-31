@@ -43,6 +43,40 @@ def test_exact_length_prompt_and_cache_alignment(prompt_length, count):
     assert cache == (prompt_length + count - 1) // 4 * 4
 
 
+def test_native_seed_respects_length_budget_and_block_cap():
+    model = TracedModel()
+    prompt = torch.ones((1, 2), dtype=torch.long)
+    out, _ = generate_pfd_fastdllm(
+        model, prompt, max_new_tokens=3, max_blocks=1,
+        block_size=4, small_block_size=2, mask_id=7, native_seed=True)
+    assert out.shape[1] == 5
+    out, _ = generate_pfd_fastdllm(
+        model, prompt, max_new_tokens=8, max_blocks=1,
+        block_size=4, small_block_size=2, mask_id=7, native_seed=True)
+    assert out.shape[1] == 6
+    out, stats = generate_pfd_fastdllm(
+        model, prompt, max_new_tokens=0,
+        block_size=4, small_block_size=2, mask_id=7, native_seed=True,
+        return_stats=True)
+    assert torch.equal(out, prompt)
+    assert stats == 0
+
+
+def test_subblock_eos_stops_without_entering_next_block():
+    class EosModel(TracedModel):
+        def __call__(self, *, input_ids, **kwargs):
+            result = super().__call__(input_ids=input_ids, **kwargs)
+            result.logits[..., 2] = 0
+            result.logits[..., 5] = 10
+            return result
+    model = EosModel()
+    prompt = torch.ones((1, 2), dtype=torch.long)
+    out, _ = generate_pfd_fastdllm(
+        model, prompt, max_new_tokens=8, block_size=4, small_block_size=2,
+        mask_id=7, stop_token=5, native_seed=True)
+    assert out[0, 2:].tolist() == [5]
+
+
 def test_boundary_guard_defers_second_slot_and_does_not_seed_block():
     model = TracedModel()
     prompt = torch.ones((1, 4), dtype=torch.long)
