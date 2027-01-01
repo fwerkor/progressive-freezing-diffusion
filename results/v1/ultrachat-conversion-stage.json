@@ -32,5 +32,13 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Evaluate 8192 and 12288 with the same 128-token fixed-budget protocol. Continue only if real generation improves; no PFD scheduling or release on this degraded base."
+  "next": "Evaluate 12288 with the same fixed-budget protocol and inspect first-block/state contamination. Do not claim the 131072-step cap as unique 1B-token training.",
+  "checkpoint_8192": {
+    "input_tokens": 4194304,
+    "repeat4": 0.259,
+    "calls": 893,
+    "tokens_per_second": 103.17654750303025,
+    "accepted": false,
+    "text_findings": "Repeat4 worsened from 4096 despite higher raw throughput. Color list, poetry, forest and climate answers repeat or drift; reverse-string code remains syntactically wrong. Independent data alone does not restore native generation."
+  }
 }
