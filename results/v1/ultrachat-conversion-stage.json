@@ -32,7 +32,7 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Evaluate 12288 with the same fixed-budget protocol and inspect first-block/state contamination. Do not claim the 131072-step cap as unique 1B-token training.",
+  "next": "Continue to 16384 for trend only, while auditing packed training versus generation attention and constructing matched AR SFT control. Do not call the cap a completed 1B run.",
   "checkpoint_8192": {
     "input_tokens": 4194304,
     "repeat4": 0.259,
@@ -40,5 +40,13 @@
     "tokens_per_second": 103.17654750303025,
     "accepted": false,
     "text_findings": "Repeat4 worsened from 4096 despite higher raw throughput. Color list, poetry, forest and climate answers repeat or drift; reverse-string code remains syntactically wrong. Independent data alone does not restore native generation."
+  },
+  "checkpoint_12288": {
+    "input_tokens": 6291456,
+    "repeat4": 0.224,
+    "calls": 874,
+    "tokens_per_second": 97.76515158101945,
+    "accepted": false,
+    "text_findings": "Only marginal change over 8192. Real code has an extra closing parenthesis after the function argument, poetry repeat4=0.712, long text drifts. No PFD scheduling or release."
   }
 }
