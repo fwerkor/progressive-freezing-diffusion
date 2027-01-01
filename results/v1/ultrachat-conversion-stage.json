@@ -32,7 +32,7 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Continue to 36864/40960 with fixed 128-token audits. A lower repeat4 is not sufficient for language or task non-inferiority.",
+  "next": "Continue epoch control to 40960 and final 51966. Add explicit function correctness and longer-text checks to any later candidate; no PFD-v1 or speed claim on this base.",
   "checkpoint_8192": {
     "input_tokens": 4194304,
     "repeat4": 0.259,
@@ -92,5 +92,12 @@
     "tokens_per_second": 92.616,
     "accepted": false,
     "note": "Best current UltraChat diagnostic point, but still severely degraded versus original AR. Continue epoch control and real text inspection."
+  },
+  "checkpoint_36864": {
+    "repeat4": 0.228,
+    "calls": 867,
+    "tokens_per_second": 101.115,
+    "accepted": false,
+    "text_findings": "Poetry remains repetitive and reverse_string returns no value after building a character list. Repeat4 improvement is not functional recovery."
   }
 }
