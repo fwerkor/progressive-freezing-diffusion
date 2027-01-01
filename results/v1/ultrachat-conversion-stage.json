@@ -32,7 +32,7 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Complete the single UltraChat epoch as a control while training on actual production-state recovery. Do not interpret step count as unique 1B tokens or as generation quality.",
+  "next": "Complete the unique UltraChat epoch as a control, with periodic matched generation audits. Do not treat loss, reduced calls, or a temporary repeat4 fluctuation as quality recovery.",
   "checkpoint_8192": {
     "input_tokens": 4194304,
     "repeat4": 0.259,
@@ -57,5 +57,33 @@
     "accepted": false,
     "text_findings": "Quality regressed again. Poetry repeat4=0.816, code explanations fail to show reversed output, climate and color answers repeat. Unique data and CE decline are not recovery."
   },
-  "packed_generation_control": "On matched native partial states, packed training attention and production full-block forward had identical argmax at every position, with maximum logit difference 0.25 bf16. No evidence that packed mask type alone explains generation failure."
+  "packed_generation_control": "On matched native partial states, packed training attention and production full-block forward had identical argmax at every position, with maximum logit difference 0.25 bf16. No evidence that packed mask type alone explains generation failure.",
+  "checkpoint_20480": {
+    "repeat4": 0.241,
+    "calls": 894,
+    "tokens_per_second": 98.961,
+    "accepted": false
+  },
+  "checkpoint_24576": {
+    "repeat4": 0.261,
+    "calls": 852,
+    "tokens_per_second": 103.848,
+    "accepted": false
+  },
+  "checkpoint_28672": {
+    "repeat4": 0.254,
+    "calls": 901,
+    "tokens_per_second": 95.751,
+    "accepted": false
+  },
+  "trajectory_4096_512": {
+    "repeat4": 0.221,
+    "calls": 946,
+    "tokens_per_second": 96.2520200514,
+    "holdout_exact_windows_initial": 44,
+    "holdout_exact_windows_final": 45,
+    "accepted": false,
+    "note": "Native self-consistency fine-tuning did not materially improve the exact-window rate or real generation; do not repeat this route."
+  },
+  "prefix_threshold_control": "On four prompts, commit thresholds .5/.7/.85/.9/.95 yielded mean repeat4 .250/.254/.248/.248/.248 and total calls 436/450/453/454/454. No quality or speed acceptance; threshold tuning is not the fix."
 }
