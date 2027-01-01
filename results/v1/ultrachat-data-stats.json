@@ -1,9 +1,11 @@
 {
   "rows": 207865,
-  "input_tokens": 106426880,
-  "supervised_tokens": 65411683,
-  "packed512_samples": 207865,
-  "dropped_remainder_tokens": 0,
-  "unique_epoch_global_updates_4gpu": 51966,
-  "epoch_tokens": 106426880
+  "input_tokens_before_lmflow_grouping_estimate": 106426880,
+  "supervised_tokens_before_lmflow_grouping_estimate": 65411683,
+  "actual_lmflow_packed512_samples": 485630,
+  "actual_epoch_tokens_including_mask_and_padding": 248642560,
+  "actual_epoch_supervised_tokens_excluding_ignore_index": 190484210,
+  "actual_epoch_global_updates_4gpu_batch1": 121407.5,
+  "actual_epoch_verification": "Reproduced the exact LMFlow tokenize and group_text path using the training tokenizer, mask id and bd_size=32; counted all 485630 grouped rows, not merely the raw conversation count.",
+  "earlier_estimate_correction": "The previous estimate of 207865 packed rows / 51966 updates was not the actual grouped dataset length and must not be used for epoch or token claims."
 }

@@ -5,10 +5,12 @@
     "revision": "8049631c405ae6576f93f445c6b8166f76f5505a",
     "license": "mit",
     "rows": 207865,
-    "input_tokens": 106426880,
-    "supervised_tokens": 65411683,
-    "packed512_samples": 207865,
-    "epoch_global_updates_4gpu": 51966,
+    "input_tokens_before_grouping_estimate": 106426880,
+    "supervised_tokens_before_grouping_estimate": 65411683,
+    "actual_packed512_samples": 485630,
+    "actual_epoch_tokens_including_mask_and_padding": 248642560,
+    "actual_epoch_supervised_tokens": 190484210,
+    "actual_epoch_global_updates_4gpu": 121407.5,
     "think_tag_rows": 0,
     "note": "Unique UltraChat conversations, not repeated Alpaca and not a 1B-token reproduction. Long reasoning-only science/code/math subsets were not used as ordinary answers."
   },
@@ -32,7 +34,15 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Continue epoch control to 40960 and final 51966. Add explicit function correctness and longer-text checks to any later candidate; no PFD-v1 or speed claim on this base.",
+  "data_accounting_correction": "An earlier estimate used 207865 grouped rows / 51966 updates. Re-running the exact LMFlow group_text path gives 485630 rows and 121407.5 global updates per epoch. Trainer epoch values are authoritative; the 131072-step cap is not a claim of 1B unique tokens.",
+  "next": "Finish the current epoch, audit checkpoints 45056/49152/53248 and the final checkpoint under the same protocol. Any candidate also needs function correctness and longer-text checks; no PFD-v1 or speed claim on the current base.",
+  "checkpoint_40960": {
+    "repeat4": 0.222,
+    "calls": 865,
+    "tokens_per_second": 101.55025752454281,
+    "accepted": false,
+    "text_findings": "Repeat4 varies by prompt (poem 0.792, climate 0.480), and the reverse-string body is valid but its explanation/example remain wrong. This is not functional non-inferiority."
+  },
   "checkpoint_8192": {
     "input_tokens": 4194304,
     "repeat4": 0.259,
