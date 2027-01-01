@@ -32,7 +32,7 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Complete the unique UltraChat epoch as a control, with periodic matched generation audits. Do not treat loss, reduced calls, or a temporary repeat4 fluctuation as quality recovery.",
+  "next": "Continue to 36864/40960 with fixed 128-token audits. A lower repeat4 is not sufficient for language or task non-inferiority.",
   "checkpoint_8192": {
     "input_tokens": 4194304,
     "repeat4": 0.259,
@@ -85,5 +85,12 @@
     "accepted": false,
     "note": "Native self-consistency fine-tuning did not materially improve the exact-window rate or real generation; do not repeat this route."
   },
-  "prefix_threshold_control": "On four prompts, commit thresholds .5/.7/.85/.9/.95 yielded mean repeat4 .250/.254/.248/.248/.248 and total calls 436/450/453/454/454. No quality or speed acceptance; threshold tuning is not the fix."
+  "prefix_threshold_control": "On four prompts, commit thresholds .5/.7/.85/.9/.95 yielded mean repeat4 .250/.254/.248/.248/.248 and total calls 436/450/453/454/454. No quality or speed acceptance; threshold tuning is not the fix.",
+  "checkpoint_32768": {
+    "repeat4": 0.18,
+    "calls": 934,
+    "tokens_per_second": 92.616,
+    "accepted": false,
+    "note": "Best current UltraChat diagnostic point, but still severely degraded versus original AR. Continue epoch control and real text inspection."
+  }
 }
