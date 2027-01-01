@@ -30,8 +30,17 @@
       "calls": 971,
       "raw_result": "results/v1/official512-1b-32768-baseline-128.json",
       "accepted": false
+    },
+    {
+      "updates": 65536,
+      "mean_repeat4": 0.225,
+      "tokens_per_second": 99.10377528343376,
+      "calls": 905,
+      "raw_result": "results/v1/official512-1b-65536-baseline-128.json",
+      "accepted": false
     }
   ],
   "stage_32768_finding": "General language prompts improved substantially, but poem repeat4=0.824 and code repeat4=0.456 remain severely degraded. Real text confirms malformed poetry and an incorrect, repetitive string-reversal function. Throughput alone is not an acceptance result.",
-  "next": "Continue the same official conversion to 65536 updates and repeat the matched generation audit. Do not select a base from CE or begin PFD scheduling until native generation quality is restored."
+  "next": "Continue the official conversion to 131072 updates and repeat the matched generation audit. Do not begin PFD scheduling on a degraded native base.",
+  "stage_65536_finding": "Mean repeat4 remains similar to 32768 (0.225 versus 0.210). Poem repetition improved but color listing and code generation still loop; generated code has incorrect sample output and the language remains below the original AR quality. No native base is accepted."
 }
