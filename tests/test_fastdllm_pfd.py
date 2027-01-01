@@ -112,6 +112,15 @@ def test_boundary_guard_defers_second_slot_and_does_not_seed_block():
     assert model.calls[2][0].tolist() == [[2, 7, 7, 7]]
 
 
+def test_conservative_and_multi_commit_parameter_routing():
+    for kwargs in (dict(subblock_freeze=True), dict(multi_commit=True)):
+        out, _ = generate_pfd_fastdllm(
+            TracedModel(), torch.ones((1, 2), dtype=torch.long), max_new_tokens=4,
+            block_size=4, small_block_size=2, mask_id=7, native_seed=True,
+            use_block_cache=True, **kwargs)
+        assert out.shape[1] == 6
+
+
 def test_prefix_commit_advances_multiple_confident_tokens():
     class ConfidentModel(TracedModel):
         def __call__(self, **kwargs):

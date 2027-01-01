@@ -14,7 +14,7 @@ from transformers import AutoModelForCausalLM
 from v1.cache_isolation import clone_cache
 from v1.subblock_conservative import denoise_conservative
 from v1.subblock_prefix import denoise_subblock_prefix
-from v1.train_batch_joint import make_window
+from v1.trajectory_windows import supervised_window
 
 
 def score_trajectory(model, sample, block_size, mask_id):
@@ -46,13 +46,22 @@ def score_trajectory(model, sample, block_size, mask_id):
                 block_past_key_values=state['block_past'],
                 replace_position=state['start'],
             ).logits
+            # Match the official cached decoder: shift at every sub-block
+            # boundary, including zero (the boundary seed uses a separate head).
             logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
             start = 0
         else:
+            cache_length = (state['past'].get_seq_length()
+                            if state.get('past') is not None else 0)
+            attention_mask = None
+            if hasattr(model, 'model') and hasattr(model.model, 'eval_mask'):
+                attention_mask = model.model.eval_mask(
+                    working.shape[1], block_size, cache_length).to(device)
             logits = model(
                 input_ids=working, use_cache=True,
                 past_key_values=state['past'], update_past_key_values=False,
                 use_block_cache=True, block_size=block_size,
+                attention_mask=attention_mask,
             ).logits
             logits = torch.cat((logits[:, :1], logits[:, :-1]), dim=1)
             logits = logits[:, state['start']:state['end']]
@@ -70,37 +79,50 @@ def score_trajectory(model, sample, block_size, mask_id):
 
 @torch.no_grad()
 def trajectory_sample(teacher, row, block_size, args):
-    sample = make_window(row, block_size, args.window, args.context, args.mask_id, 'cuda')
-    if sample is None:
+    window = supervised_window(
+        row, block_size, args.window, args.context, args.mask_id, 'cuda',
+        offset=getattr(args, 'window_offset', 0))
+    if window is None:
         return None
-    noisy, block_start, start, end = sample
+    block = window['block']
     past = None
-    if block_start:
-        past = teacher(input_ids=noisy[:, :block_start], use_cache=True,
-                       update_past_key_values=True,
+    if window['context_start'] < window['block_start']:
+        past_length = window['block_start'] - window['context_start']
+        past = teacher(input_ids=window['prefix'][:, :past_length],
+                       use_cache=True, update_past_key_values=True,
                        block_size=block_size).past_key_values
-    target, _, _ = denoise_conservative(
-        teacher, noisy[:, block_start:], past, args.mask_id,
-        small_block_size=args.window, prompt_length=start - block_start,
-        active_end=end - block_start, threshold=args.teacher_threshold)
-    local_start, local_end = start - block_start, end - block_start
-    target = target[0, local_start:local_end].cpu()
+    local_start = window['prompt_length']
+    local_end = window['active_end']
+    if getattr(args, 'target_source', 'native') == 'data':
+        target = window['ids'][window['start']:window['end']].cpu()
+    else:
+        target, _, _ = denoise_conservative(
+            teacher, block, past, args.mask_id,
+            small_block_size=args.window, prompt_length=local_start,
+            active_end=local_end, threshold=args.teacher_threshold)
+        target = target[0, local_start:local_end].cpu()
     if args.trajectory_steps == 0:
-        working = noisy[:, block_start:].clone()
+        working = block.clone()
         state = dict(next_cached=False, past=past,
                      start=local_start, end=local_end)
         return working.cpu(), target, state
     traces = []
     denoise_subblock_prefix(
-        teacher, noisy[:, block_start:], past, args.mask_id,
+        teacher, block, past, args.mask_id,
         small_block_size=args.window, prompt_length=local_start,
         active_end=local_end, threshold=args.teacher_threshold,
         commit_threshold=args.commit_threshold, stable_age=args.stable_age,
         trace_hook=traces.append, capture_states=True)
     candidates = []
-    for event in traces:
-        if event['start'] != local_start:
+    for recorded in traces:
+        if recorded['start'] != local_start:
             continue
+        # The trace hook records window views that later denoising mutates.
+        # Snapshot the selected state before reading its visible tokens.
+        event = recorded.copy()
+        event['working'] = recorded['working'].clone()
+        if 'tokens' in recorded:
+            event['tokens'] = recorded['tokens'].clone()
         masked = event['working'][0, local_start:local_end] == args.mask_id
         if not masked.any() or masked.all():
             continue
@@ -184,6 +206,8 @@ def main():
     p.add_argument('--log-every', type=int, default=25)
     p.add_argument('--holdout', type=int, default=32)
     p.add_argument('--teacher-threshold', type=float, default=.9)
+    p.add_argument('--target-source', choices=('native', 'data'), default='native',
+                   help='native final reveals or original source tokens; both are diffusion-only supervision')
     p.add_argument('--trajectory-steps', type=int, default=0)
     p.add_argument('--state-policy', choices=('first', 'errors', 'all'), default='first')
     p.add_argument('--commit-threshold', type=float, default=.5)

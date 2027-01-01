@@ -99,6 +99,8 @@ def generate_pfd_fastdllm(
                 from v1.subblock_prefix import denoise_subblock_prefix as denoise_block_pfd
             elif multi_commit:
                 from v1.subblock_multi import denoise_multi as denoise_block_pfd
+            elif consistency_threshold is not None:
+                from v1.subblock_cached import denoise_block_cached as denoise_block_pfd
             else:
                 from v1.subblock_conservative import denoise_conservative as denoise_block_pfd
             if native_seed and not prefix_length and output.shape[1] < target_length:
@@ -114,16 +116,23 @@ def generate_pfd_fastdllm(
                 block_trace.append(event)
                 if trace_hook is not None:
                     trace_hook(event)
-            result, block_calls, block_past = denoise_block_pfd(
-                model, block, past, mask_id,
-                small_block_size=small_block_size,
-                threshold=threshold,
-                max_steps=max_steps,
-                prompt_length=prefix_length,
-                commit_threshold=commit_threshold if commit_threshold is not None else .5,
-                stable_age=subblock_stability_age,
+            arguments = dict(
+                small_block_size=small_block_size, threshold=threshold,
+                max_steps=max_steps, prompt_length=prefix_length,
                 active_end=active_end, trace_hook=capture,
             )
+            if prefix_subblock:
+                arguments.update(
+                    commit_threshold=commit_threshold if commit_threshold is not None else .5,
+                    stable_age=subblock_stability_age,
+                )
+            elif not multi_commit:
+                arguments.update(
+                    consistency_threshold=consistency_threshold,
+                    stability_age=stability_age,
+                )
+            result, block_calls, block_past = denoise_block_pfd(
+                model, block, past, mask_id, **arguments)
             calls += block_calls
             if prefix_subblock:
                 advances.extend(event.get('advance', 0) for event in block_trace)

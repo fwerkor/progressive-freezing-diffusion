@@ -61,6 +61,38 @@ def test_cached_route_uses_recorded_cache_and_shifted_window_logits():
     assert model.kwargs['input_ids'].tolist() == [[7, 7]]
 
 
+def test_full_block_route_matches_production_mask_and_cache_arguments():
+    model = TargetModel()
+    model.model = SimpleNamespace(eval_mask=lambda length, block, past: (
+        torch.ones(length, length + past, dtype=torch.bool)))
+    state = dict(next_cached=False, past=None, start=0, end=2)
+    score_trajectory(model, (torch.tensor([[1, 7, 7]]), torch.tensor([0, 1]), state), 4, 7)
+    assert model.kwargs['use_block_cache']
+    assert model.kwargs['block_size'] == 4
+    assert model.kwargs['attention_mask'].shape == (3, 3)
+    assert model.kwargs['attention_mask'].device == model.device
+
+
+def test_data_target_does_not_denoise_source_tokens(monkeypatch):
+    row = {'ids': [11, 12, 13, 14], 'supervised': [True] * 4}
+    args = SimpleNamespace(
+        window=2, context=0, mask_id=9, teacher_threshold=.9,
+        target_source='data', trajectory_steps=0)
+    monkeypatch.setattr(
+        'v1.train_subblock_trajectory.supervised_window',
+        lambda *unused, **kwargs: dict(
+        ids=torch.tensor([11, 12, 13, 14]), prefix=torch.tensor([[11]]),
+        block=torch.tensor([[11, 9, 9, 9]]), block_start=0, context_start=0,
+        start=1, end=3, prompt_length=1, active_end=3))
+    def must_not_denoise(*unused, **kwargs):
+        raise AssertionError('data targets must not call the native denoiser')
+    monkeypatch.setattr(
+        'v1.train_subblock_trajectory.denoise_conservative', must_not_denoise)
+    working, target, _ = trajectory_sample(object(), row, 4, args)
+    assert target.tolist() == [12, 13]
+    assert working.tolist() == [[11, 9, 9, 9]]
+
+
 def test_fully_revealed_trajectory_has_no_loss():
     state = dict(next_cached=False, past=None, start=0, end=2)
     with pytest.raises(ValueError, match='masked token'):
@@ -130,8 +162,11 @@ def test_partial_trajectory_uses_recorded_cached_decoder_state(monkeypatch):
         trajectory_steps=1, commit_threshold=.5, stable_age=0,
         state_policy='first')
     monkeypatch.setattr(
-        'v1.train_subblock_trajectory.make_window',
-        lambda *unused: (torch.full((1, 8), 9), 0, 2, 6))
+        'v1.train_subblock_trajectory.supervised_window',
+        lambda *unused, **kwargs: dict(
+        ids=torch.ones(8, dtype=torch.long), prefix=torch.ones((1, 2), dtype=torch.long),
+        block=torch.full((1, 8), 9), block_start=0, context_start=0,
+        start=2, end=6, prompt_length=2, active_end=6))
     monkeypatch.setattr(
         'v1.train_subblock_trajectory.denoise_conservative',
         lambda *unused, **kwargs: (torch.arange(8)[None], 1, None))
@@ -157,8 +192,11 @@ def test_later_subblock_cannot_supervise_completed_current_window(monkeypatch):
         trajectory_steps=1, commit_threshold=.5, stable_age=0,
         state_policy='first')
     monkeypatch.setattr(
-        'v1.train_subblock_trajectory.make_window',
-        lambda *unused: (torch.full((1, 8), 9), 0, 2, 6))
+        'v1.train_subblock_trajectory.supervised_window',
+        lambda *unused, **kwargs: dict(
+        ids=torch.ones(8, dtype=torch.long), prefix=torch.ones((1, 2), dtype=torch.long),
+        block=torch.full((1, 8), 9), block_start=0, context_start=0,
+        start=2, end=6, prompt_length=2, active_end=6))
     monkeypatch.setattr(
         'v1.train_subblock_trajectory.denoise_conservative',
         lambda *unused, **kwargs: (torch.arange(8)[None], 1, None))
@@ -177,8 +215,11 @@ def test_error_policy_selects_actual_revealed_native_mismatch(monkeypatch):
         trajectory_steps=1, commit_threshold=.5, stable_age=0,
         state_policy='errors')
     monkeypatch.setattr(
-        'v1.train_subblock_trajectory.make_window',
-        lambda *unused: (torch.full((1, 8), 9), 0, 2, 6))
+        'v1.train_subblock_trajectory.supervised_window',
+        lambda *unused, **kwargs: dict(
+        ids=torch.ones(8, dtype=torch.long), prefix=torch.ones((1, 2), dtype=torch.long),
+        block=torch.full((1, 8), 9), block_start=0, context_start=0,
+        start=2, end=6, prompt_length=2, active_end=6))
     monkeypatch.setattr(
         'v1.train_subblock_trajectory.denoise_conservative',
         lambda *unused, **kwargs: (torch.arange(8)[None], 1, None))

@@ -1,0 +1,22 @@
+{
+  "status": "negative_no_quality_or_speed_acceptance",
+  "base": "runs/official512-alpaca-repeat13-126976",
+  "base_origin": "Official Fast-dLLM v2 packed-512 recipe resumed from 8192 to 126976 updates, stopped after 13.26 epochs of the same 52k Alpaca examples. A hard-linked checkpoint was preserved. This is not a unique 1B-token reproduction and is not a PFD-v1 release base.",
+  "base_strict_128": {"repeat4": 0.107, "calls": 940, "tokens_per_second": 99.05411619703854},
+  "native_trajectory_256": {"repeat4": 0.147, "calls": 913, "tokens_per_second": 95.00543365533696, "holdout_exact_windows_initial": 67, "holdout_exact_windows_final": 68},
+  "native_protocol_512": {"repeat4": 0.117, "calls": 908, "tokens_per_second": 98.3641902882275, "holdout_exact_windows_initial": 69, "holdout_exact_windows_final": 70},
+  "training_protocol": "Real source-prefix native blocks, partially revealed production trajectories, native final reveal targets, masked-only loss. The training scorer was aligned to official cached decoder shifts; raw source-data supervision is only valid while the generated trajectory remains exactly aligned to the source.",
+  "infrastructure_fixes": [
+    "DynamicCache cloning now supports current indexed caches, preserves sequence length and isolates key/value tensors.",
+    "Conservative, prefix and multi-commit schedulers no longer receive unsupported keyword arguments.",
+    "Trajectory state snapshots and source-context mapping are explicit; complete source prompt is retained."
+  ],
+  "protocol_findings": {
+    "seed_conservative_repeat4": 0.085,
+    "no_seed_conservative_repeat4": 0.059,
+    "seed_prefix_repeat4": 0.097,
+    "no_seed_prefix_repeat4": 0.102,
+    "conclusion": "Seed and cache routes change outputs. Conservative/prefix routes remain clearly below original AR quality; no threefold end-to-end throughput. Do not present protocol changes as model recovery."
+  },
+  "next": "Measure stale tentative-token contamination in block caches and evaluate pure-diffusion current-state recomputation or committed-token freezing. Do not continue identical CE trajectory fine-tuning."
+}
