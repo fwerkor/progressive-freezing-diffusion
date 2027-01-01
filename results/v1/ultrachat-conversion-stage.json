@@ -32,7 +32,7 @@
     "official_fastdllm_1_5b_repeat4": 0.065,
     "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
   },
-  "next": "Continue to 16384 for trend only, while auditing packed training versus generation attention and constructing matched AR SFT control. Do not call the cap a completed 1B run.",
+  "next": "Complete the single UltraChat epoch as a control while training on actual production-state recovery. Do not interpret step count as unique 1B tokens or as generation quality.",
   "checkpoint_8192": {
     "input_tokens": 4194304,
     "repeat4": 0.259,
@@ -48,5 +48,14 @@
     "tokens_per_second": 97.76515158101945,
     "accepted": false,
     "text_findings": "Only marginal change over 8192. Real code has an extra closing parenthesis after the function argument, poetry repeat4=0.712, long text drifts. No PFD scheduling or release."
-  }
+  },
+  "checkpoint_16384": {
+    "input_tokens": 8388608,
+    "repeat4": 0.315,
+    "calls": 874,
+    "tokens_per_second": 104.1280788576257,
+    "accepted": false,
+    "text_findings": "Quality regressed again. Poetry repeat4=0.816, code explanations fail to show reversed output, climate and color answers repeat. Unique data and CE decline are not recovery."
+  },
+  "packed_generation_control": "On matched native partial states, packed training attention and production full-block forward had identical argmax at every position, with maximum logit difference 0.25 bf16. No evidence that packed mask type alone explains generation failure."
 }
