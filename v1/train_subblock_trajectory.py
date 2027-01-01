@@ -70,6 +70,11 @@ def score_trajectory(model, sample, block_size, mask_id):
         if not active.any():
             raise ValueError('trajectory supervision requires a masked token')
         target = target.to(logits.device)
+        if target.numel() != active.numel():
+            raise ValueError(
+                f'trajectory target length {target.numel()} does not match '
+                f'active window {active.numel()}'
+            )
         selected = logits[0, start:start + target.numel()][active].float()
         loss = torch.nn.functional.cross_entropy(selected, target[active])
         return loss, (selected.argmax(-1) == target[active]).detach().cpu()
@@ -94,7 +99,17 @@ def trajectory_sample(teacher, row, block_size, args):
     local_start = window['prompt_length']
     local_end = window['active_end']
     if getattr(args, 'target_source', 'native') == 'data':
+        if args.trajectory_steps:
+            raise ValueError(
+                'source-data targets are only defined on clean source states; '
+                'use native targets for actual generated trajectories'
+            )
         target = window['ids'][window['start']:window['end']].cpu()
+        if getattr(args, 'state_policy', 'first') == 'errors':
+            raise ValueError(
+                'source-data targets require an explicit aligned source window, '
+                'not an error selected from a drifting generated trajectory'
+            )
     else:
         target, _, _ = denoise_conservative(
             teacher, block, past, args.mask_id,
@@ -124,9 +139,11 @@ def trajectory_sample(teacher, row, block_size, args):
         if 'tokens' in recorded:
             event['tokens'] = recorded['tokens'].clone()
         masked = event['working'][0, local_start:local_end] == args.mask_id
-        if not masked.any() or masked.all():
+        if not masked.any():
             continue
         current = event['working'][0, local_start:local_end]
+        if current.numel() != target.numel():
+            continue
         native = target.to(current.device)
         has_error = bool(((current != args.mask_id) & (current != native)).any())
         if ((args.state_policy == 'first' and event['steps'] == args.trajectory_steps)
