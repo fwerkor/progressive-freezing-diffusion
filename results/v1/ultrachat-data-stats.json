@@ -1,0 +1,9 @@
+{
+  "rows": 207865,
+  "input_tokens": 106426880,
+  "supervised_tokens": 65411683,
+  "packed512_samples": 207865,
+  "dropped_remainder_tokens": 0,
+  "unique_epoch_global_updates_4gpu": 51966,
+  "epoch_tokens": 106426880
+}

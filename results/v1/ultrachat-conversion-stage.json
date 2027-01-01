@@ -1,0 +1,36 @@
+{
+  "status": "in_progress_not_accepted",
+  "data": {
+    "source": "HuggingFaceH4/ultrachat_200k train_sft",
+    "revision": "8049631c405ae6576f93f445c6b8166f76f5505a",
+    "license": "mit",
+    "rows": 207865,
+    "input_tokens": 106426880,
+    "supervised_tokens": 65411683,
+    "packed512_samples": 207865,
+    "epoch_global_updates_4gpu": 51966,
+    "think_tag_rows": 0,
+    "note": "Unique UltraChat conversations, not repeated Alpaca and not a 1B-token reproduction. Long reasoning-only science/code/math subsets were not used as ordinary answers."
+  },
+  "training": {
+    "job": "job_658579ab762a",
+    "output": "runs/ultrachat-official512-full",
+    "initial_model": "runs/pfd-init-qwen05-masked",
+    "recipe": "official Fast-dLLM v2 LMFlow packed512, bd_size32, lr2e-5 constant_with_warmup, bf16, per-device batch1, accumulation1, 4x RTX A6000",
+    "max_steps_cap": 131072,
+    "save_steps": 4096
+  },
+  "checkpoint_4096": {
+    "input_tokens": 2097152,
+    "repeat4": 0.223,
+    "calls": 957,
+    "tokens_per_second": 87.82542422946571,
+    "accepted": false,
+    "text_findings": "Correct initial color list and mostly plausible code shape, but continued repetition, malformed code 'return = string[::-1]', repeated poetry and instruction-following drift. Not quality-noninferior to original AR."
+  },
+  "reference_only": {
+    "official_fastdllm_1_5b_repeat4": 0.065,
+    "note": "Third-party reference model used only as a research control, never as a PFD-v1 base or claimed fine-tuned result."
+  },
+  "next": "Evaluate 8192 and 12288 with the same 128-token fixed-budget protocol. Continue only if real generation improves; no PFD scheduling or release on this degraded base."
+}
